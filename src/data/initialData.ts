@@ -9,6 +9,8 @@ export const initialOrgSettings: OrganizationSettings = {
   customLogoUrl: '',
   adminPin: '7254',
   activeTournamentId: 'tourn-1',
+  isStreamingLive: false,
+  liveStreamUrl: '',
 };
 
 export const initialCommitteeMembers: CommitteeMember[] = [

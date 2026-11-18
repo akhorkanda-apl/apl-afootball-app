@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Play,
   Pause,
@@ -13,6 +13,10 @@ import {
   Radio,
   Volume2,
   Send,
+  Tv,
+  ExternalLink,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { useTournament } from '../../context/TournamentContext';
 import {
@@ -23,6 +27,7 @@ import {
 } from '../../utils/bengali';
 import { MatchCommentary, MatchHalf, MatchStatus } from '../../types/tournament';
 import { soundEffects } from '../../utils/audio';
+import { parseLiveStreamUrl } from '../../utils/streaming';
 
 interface AdminLiveControllerProps {
   initialMatchId?: string;
@@ -45,6 +50,7 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
     updatePenaltyShootout,
     addMatchCommentary,
     removeMatchCommentary,
+    updateMatchLiveStream,
     useBengaliNumerals,
   } = useTournament();
 
@@ -82,6 +88,78 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
   const currentMatch = matches.find((m) => m.id === selectedMatchId) || matches[0];
   const team1 = teams.find((t) => t.id === currentMatch?.team1Id);
   const team2 = teams.find((t) => t.id === currentMatch?.team2Id);
+
+  // Live Stream Controller State
+  const [streamUrlInput, setStreamUrlInput] = useState<string>(
+    currentMatch?.liveStreamUrl || ''
+  );
+  const [isStreamLiveLocal, setIsStreamLiveLocal] = useState<boolean>(
+    Boolean(currentMatch?.isStreamingLive)
+  );
+  const [isSyncingStream, setIsSyncingStream] = useState(false);
+  const [streamSyncStatus, setStreamSyncStatus] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setStreamUrlInput(currentMatch?.liveStreamUrl || '');
+    setIsStreamLiveLocal(Boolean(currentMatch?.isStreamingLive));
+  }, [currentMatch?.id, currentMatch?.liveStreamUrl, currentMatch?.isStreamingLive]);
+
+  useEffect(() => {
+    setStreamSyncStatus(null);
+  }, [currentMatch?.id]);
+
+  const parsedStream = parseLiveStreamUrl(streamUrlInput);
+
+  const handleSyncStreamToSupabase = async (nextLive: boolean, nextUrl: string) => {
+    if (!currentMatch) return;
+    setIsSyncingStream(true);
+    setStreamSyncStatus(null);
+
+    const ok = await updateMatchLiveStream(currentMatch.id, nextLive, nextUrl);
+    setIsSyncingStream(false);
+
+    if (ok) {
+      setStreamSyncStatus({
+        text: nextLive
+          ? 'লাইভ স্ট্রিমিং চালু ও Supabase-এ সিঙ্ক হয়েছে! দর্শকরা এখন দেখতে পাচ্ছেন।'
+          : 'লাইভ স্ট্রিমিং বন্ধ করা হয়েছে এবং সকল দর্শকের স্ক্রিনে আপডেট হয়েছে।',
+        isError: false,
+      });
+    } else {
+      setStreamSyncStatus({
+        text: 'লোকালি সেভ হয়েছে, তবে Supabase-এ সিঙ্ক করা যায়নি। ইন্টারনেট ও অ্যাডমিন সেশন যাচাই করুন।',
+        isError: true,
+      });
+    }
+  };
+
+  const handleToggleStreamLive = async () => {
+    const nextLive = !isStreamLiveLocal;
+    if (nextLive && !parsedStream.isValid) {
+      setStreamSyncStatus({
+        text: 'চালু করার আগে একটি সঠিক Facebook Live বা YouTube Live লিংক দিন।',
+        isError: true,
+      });
+      return;
+    }
+    setIsStreamLiveLocal(nextLive);
+    await handleSyncStreamToSupabase(nextLive, streamUrlInput);
+  };
+
+  const handleSaveStreamUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (streamUrlInput.trim() && !parsedStream.isValid) {
+      setStreamSyncStatus({
+        text: 'সঠিক Facebook Live বা YouTube লিংক দিন (যেমন: https://www.facebook.com/... বা https://youtu.be/...).',
+        isError: true,
+      });
+      return;
+    }
+    await handleSyncStreamToSupabase(isStreamLiveLocal, streamUrlInput);
+  };
 
   const num = (v: number | string) => (useBengaliNumerals ? toBengaliNumber(v) : String(v));
   const currentMinute = Math.max(1, Math.floor((currentMatch?.elapsedSeconds || 0) / 60));
@@ -542,6 +620,152 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
             </button>
           )}
         </div>
+      </div>
+
+      {/* Dedicated Live Stream Controller Section */}
+      <div className="rounded-2xl bg-[#061c16] border border-emerald-700/60 p-4 space-y-3 shadow-lg">
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-emerald-900/50">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-emerald-950 border border-emerald-700/50 flex items-center justify-center text-emerald-400 shrink-0">
+              <Tv className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-xs sm:text-sm font-bold text-white truncate">
+                লাইভ স্ট্রিম কন্ট্রোলার (Live Stream Controller)
+              </h4>
+              <p className="text-[11px] text-slate-400 truncate">
+                Facebook Live বা YouTube লিংক দিয়ে সরাসরি সম্প্রচার নিয়ন্ত্রণ করুন
+              </p>
+            </div>
+          </div>
+
+          {/* Instant ON/OFF Toggle Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isStreamLiveLocal}
+            onClick={handleToggleStreamLive}
+            disabled={isSyncingStream}
+            className={`min-h-[44px] px-3 rounded-xl border text-xs font-bold flex items-center gap-2 transition shrink-0 cursor-pointer ${
+              isStreamLiveLocal
+                ? 'bg-red-600/20 border-red-500/60 text-red-300'
+                : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-700'
+            }`}
+          >
+            <span
+              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                isStreamLiveLocal ? 'bg-red-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                  isStreamLiveLocal ? 'translate-x-4.5' : 'translate-x-1'
+                }`}
+              />
+            </span>
+            <span>{isStreamLiveLocal ? 'লাইভ চালু' : 'বন্ধ আছে'}</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveStreamUrl} className="space-y-2.5">
+          <div>
+            <label
+              htmlFor="live-stream-url-input"
+              className="block text-xs font-semibold text-slate-300 mb-1"
+            >
+              Facebook Live / YouTube Live লিংক (liveStreamUrl):
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="live-stream-url-input"
+                type="url"
+                placeholder="https://www.facebook.com/.../videos/... অথবা https://youtube.com/live/..."
+                value={streamUrlInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStreamUrlInput(val);
+                  setStreamSyncStatus(null);
+                }}
+                onBlur={() => {
+                  const trimmed = streamUrlInput.trim();
+                  const saved = (currentMatch?.liveStreamUrl || '').trim();
+                  if (trimmed !== saved && (trimmed === '' || parsedStream.isValid)) {
+                    void handleSyncStreamToSupabase(isStreamLiveLocal, trimmed);
+                  }
+                }}
+                className="flex-1 min-h-[44px] bg-[#04130e] border border-emerald-800/80 rounded-xl px-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="submit"
+                disabled={isSyncingStream}
+                className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 shadow"
+              >
+                {isSyncingStream ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>সিঙ্ক হচ্ছে...</span>
+                  </>
+                ) : (
+                  <>
+                    <Radio className="w-4 h-4" />
+                    <span>লিঙ্ক সেভ ও সিঙ্ক করুন</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Detected Platform & Quick Test Link */}
+          {streamUrlInput.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#04140f] px-3 py-2 rounded-xl border border-emerald-900/50">
+              {parsedStream.isValid ? (
+                <span className="text-emerald-300 font-semibold flex items-center gap-1.5">
+                  <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>
+                    শনাক্তকৃত প্ল্যাটফর্ম:{' '}
+                    <strong className="text-white">
+                      {parsedStream.platform === 'facebook' ? 'Facebook Live' : 'YouTube Live'}
+                    </strong>
+                  </span>
+                </span>
+              ) : (
+                <span className="text-amber-300 font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
+                  <span>সঠিক Facebook বা YouTube ভিডিও লিংক দিন</span>
+                </span>
+              )}
+
+              {parsedStream.isValid && (
+                <a
+                  href={parsedStream.originalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-400 hover:text-blue-300 font-semibold inline-flex items-center gap-1"
+                >
+                  <span>লিংক পরীক্ষা করুন</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {streamSyncStatus && (
+            <div
+              className={`p-2.5 rounded-xl text-xs font-medium flex items-start gap-2 ${
+                streamSyncStatus.isError
+                  ? 'bg-red-950/80 border border-red-500/40 text-red-200'
+                  : 'bg-emerald-950/80 border border-emerald-500/40 text-emerald-200'
+              }`}
+            >
+              {streamSyncStatus.isError ? (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+              ) : (
+                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+              )}
+              <span>{streamSyncStatus.text}</span>
+            </div>
+          )}
+        </form>
       </div>
 
       {/* Events Logged & Undo List */}

@@ -30,6 +30,7 @@ import {
 } from '../utils/bengali';
 import { MatchReportModal } from './MatchReportModal';
 import { LineupModal } from './LineupModal';
+import { LiveStreamPlayer } from './LiveStreamPlayer';
 import { soundEffects } from '../utils/audio';
 
 interface LiveMatchViewProps {
@@ -361,6 +362,21 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
           </p>
         </div>
       )}
+
+      {/* Live Match Streaming Video Player (Directly underneath Main Scoreboard Card) */}
+      <LiveStreamPlayer
+        isStreamingLive={
+          match ? Boolean(match.isStreamingLive) : Boolean(orgSettings.isStreamingLive)
+        }
+        liveStreamUrl={
+          match ? match.liveStreamUrl || '' : orgSettings.liveStreamUrl || ''
+        }
+        matchTitle={
+          match && team1 && team2
+            ? `${team1.name} বনাম ${team2.name}`
+            : activeTournament.name
+        }
+      />
 
       {/* Feed Tabs: Events & Ball-by-Ball Commentary */}
       {match && (

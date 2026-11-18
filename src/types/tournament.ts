@@ -87,6 +87,10 @@ export interface Match {
   manOfTheMatchPlayerId?: string;
   manOfTheMatchPlayerName?: string;
   manOfTheMatchTeamId?: string;
+
+  // Live Match Streaming Video
+  isStreamingLive?: boolean;
+  liveStreamUrl?: string;
 }
 
 export interface Sponsor {
@@ -131,6 +135,27 @@ export interface OrganizationSettings {
   adminPin?: string;
   activeTournamentId: string;
   enableSoundEffects?: boolean;
+  isStreamingLive?: boolean;
+  liveStreamUrl?: string;
+}
+
+export interface MatchState {
+  matchTitle: string;
+  status: 'UPCOMING' | 'LIVE' | 'HALF_TIME' | 'FINISHED';
+  matchTime: string;
+  teamA: { name: string; score: number; scorers: string[] };
+  teamB: { name: string; score: number; scorers: string[] };
+  pointTable: Array<{
+    rank: number;
+    team: string;
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    points: number;
+  }>;
+  isStreamingLive: boolean;
+  liveStreamUrl: string;
 }
 
 export interface GroupStanding {

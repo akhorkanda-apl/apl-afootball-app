@@ -121,6 +121,11 @@ interface TournamentContextType {
     minute?: number
   ) => void;
   removeMatchCommentary: (matchId: string, commentaryId: string) => void;
+  updateMatchLiveStream: (
+    matchId: string | undefined,
+    isStreamingLive: boolean,
+    liveStreamUrl: string
+  ) => Promise<boolean>;
 
   // Backup & Reset
   exportBackupJson: () => string;
@@ -968,6 +973,64 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
+  // Instant Live Match Streaming Video Sync (fires Supabase upsert immediately without debounce)
+  const updateMatchLiveStream = async (
+    matchId: string | undefined,
+    isStreamingLive: boolean,
+    liveStreamUrl: string
+  ): Promise<boolean> => {
+    const cleanUrl = liveStreamUrl.trim();
+    const currentSnapshot = latestStateRef.current;
+
+    const nextOrgSettings: OrganizationSettings = {
+      ...currentSnapshot.orgSettings,
+      isStreamingLive,
+      liveStreamUrl: cleanUrl,
+    };
+
+    const nextTournaments: Tournament[] = matchId
+      ? currentSnapshot.tournaments.map((t) =>
+          t.id === activeTournamentId
+            ? {
+                ...t,
+                matches: t.matches.map((m) =>
+                  m.id === matchId
+                    ? { ...m, isStreamingLive, liveStreamUrl: cleanUrl }
+                    : m
+                ),
+              }
+            : t
+        )
+      : currentSnapshot.tournaments;
+
+    lastLocalMutationAtRef.current = Date.now();
+    latestStateRef.current = {
+      ...currentSnapshot,
+      orgSettings: nextOrgSettings,
+      tournaments: nextTournaments,
+    };
+
+    setOrgSettings(nextOrgSettings);
+    setTournaments(nextTournaments);
+
+    try {
+      localStorage.setItem(ORG_STORAGE_KEY, JSON.stringify(nextOrgSettings));
+      localStorage.setItem(TOURNAMENTS_STORAGE_KEY, JSON.stringify(nextTournaments));
+    } catch {
+      // ignore localStorage quota issues
+    }
+
+    if (!isAdmin) return false;
+
+    return pushAplCloudState({
+      orgSettings: nextOrgSettings,
+      tournaments: nextTournaments,
+      committeeMembers: currentSnapshot.committeeMembers,
+      updatedAt: new Date().toISOString(),
+      clientId: clientIdRef.current,
+    });
+  };
+
   // Committee & Directory Management
   const addCommitteeMember = (data: Omit<CommitteeMember, 'id'>): CommitteeMember => {
     const newMember: CommitteeMember = {
@@ -1122,6 +1185,7 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updatePenaltyShootout,
         addMatchCommentary,
         removeMatchCommentary,
+        updateMatchLiveStream,
         exportBackupJson,
         importBackupJson,
         resetAllData,
