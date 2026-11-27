@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trophy, Info, Users, UserCheck, Phone, X, Shield } from 'lucide-react';
 import { useTournament } from '../context/TournamentContext';
 import { Team } from '../types/tournament';
@@ -7,10 +7,18 @@ import { toBengaliNumber } from '../utils/bengali';
 export const PointsTableView: React.FC = () => {
   const { standingsByGroup, activeTournament, teams, matches, useBengaliNumerals } = useTournament();
 
-  const groups = activeTournament.groups || [];
-  const [selectedGroup, setSelectedGroup] = useState<string>(groups[0] || 'গ্রুপ ক');
+  const isFourTeamPointsLeague = activeTournament.format === '4_teams';
+  const tableTabs = Object.keys(standingsByGroup);
+  const [selectedGroup, setSelectedGroup] = useState<string>(tableTabs[0] || 'গ্রুপ ক');
   const [viewMode, setViewMode] = useState<'table' | 'teams'>('table');
   const [selectedTeamModal, setSelectedTeamModal] = useState<Team | null>(null);
+
+  useEffect(() => {
+    const keys = Object.keys(standingsByGroup);
+    if (keys.length > 0 && !keys.includes(selectedGroup)) {
+      setSelectedGroup(keys[0]);
+    }
+  }, [activeTournament.id, activeTournament.format, standingsByGroup, selectedGroup]);
 
   const num = (v: number | string) => (useBengaliNumerals ? toBengaliNumber(v) : String(v));
 
@@ -20,7 +28,7 @@ export const PointsTableView: React.FC = () => {
     <div className="space-y-4 pb-20">
       {/* Group Selector & All Teams/Squads Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {groups.map((g) => (
+        {tableTabs.map((g) => (
           <button
             key={g}
             onClick={() => {
@@ -258,7 +266,11 @@ export const PointsTableView: React.FC = () => {
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <span>১ম ও ২য় দল সেমিফাইনালে খেলবে</span>
+                <span>
+                  {isFourTeamPointsLeague
+                    ? '১ম ও ২য় দল পয়েন্ট অনুযায়ী ফাইনালে খেলবে'
+                    : '১ম ও ২য় দল সেমিফাইনালে খেলবে'}
+                </span>
               </span>
             </div>
 

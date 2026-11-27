@@ -54,6 +54,8 @@ export function getTournamentFormatLabel(format: TournamentFormat): string {
   switch (format) {
     case 'friendly':
       return 'প্রীতি ম্যাচ / ফ্রেন্ডলি সিরিজ';
+    case '4_teams':
+      return '৪ দলীয় পয়েন্ট লিগ';
     case '6_teams':
       return '৬ দলীয় টুর্নামেন্ট';
     case '8_teams':

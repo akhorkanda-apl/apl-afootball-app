@@ -78,7 +78,12 @@ export const AdminTournaments: React.FC = () => {
         championPrize: championPrize.trim(),
         runnerUpPrize: runnerUpPrize.trim(),
         committeeNote: committeeNote.trim(),
-        groups: format === 'friendly' ? ['প্রীতি ম্যাচ'] : ['গ্রুপ ক', 'গ্রুপ খ'],
+        groups:
+          format === 'friendly'
+            ? ['প্রীতি ম্যাচ']
+            : format === '4_teams'
+            ? ['পয়েন্ট টেবিল']
+            : ['গ্রুপ ক', 'গ্রুপ খ'],
         status: 'active',
         rulesNotice: 'ফিফার আন্তর্জাতিক নিয়ম অনুযায়ী ম্যাচ পরিচালিত হবে।',
       });
@@ -238,6 +243,7 @@ export const AdminTournaments: React.FC = () => {
                     <option value="16_teams">১৬ দলীয় টুর্নামেন্ট</option>
                     <option value="8_teams">৮ দলীয় টুর্নামেন্ট</option>
                     <option value="6_teams">৬ দলীয় টুর্নামেন্ট</option>
+                    <option value="4_teams">৪ দলীয় পয়েন্ট লিগ</option>
                     <option value="friendly">প্রীতি ম্যাচ / ফ্রেন্ডলি সিরিজ</option>
                     <option value="custom_group_knockout">কাস্টম গ্রুপ ও নকআউট</option>
                   </select>

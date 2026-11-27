@@ -508,19 +508,25 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const standingsByGroup = useMemo(() => {
     const result: Record<string, GroupStanding[]> = {};
     const groupList = activeTournament.groups || [];
+    const nonLeagueRounds = new Set([
+      'ফাইনাল',
+      'সেমিফাইনাল',
+      'কোয়ার্টার ফাইনাল',
+      'কোয়ার্টার ফাইনাল',
+      'প্রীতি ম্যাচ',
+    ]);
 
-    groupList.forEach((group) => {
-      const groupTeams = teams.filter((t) => t.group === group);
+    const computeStandingsForTeams = (targetTeams: typeof teams, label: string) => {
       const teamStats: Record<string, GroupStanding> = {};
 
-      groupTeams.forEach((t) => {
+      targetTeams.forEach((t) => {
         teamStats[t.id] = {
           teamId: t.id,
           teamName: t.name,
           teamShortName: t.shortName,
           teamColor: t.color,
           teamLogoUrl: t.logoUrl,
-          group,
+          group: label,
           played: 0,
           won: 0,
           drawn: 0,
@@ -532,9 +538,10 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       });
 
-      // Process matches
+      // Process completed group/league stage matches only
       matches.forEach((m) => {
         if (m.status !== 'completed') return;
+        if (nonLeagueRounds.has(m.round)) return;
         const t1 = teamStats[m.team1Id];
         const t2 = teamStats[m.team2Id];
 
@@ -555,7 +562,6 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             t2.points += 3;
             t1.lost += 1;
           } else {
-            // Draw in regular time: if penalty shootout exists, standings count draw or shoot-out
             t1.drawn += 1;
             t1.points += 1;
             t2.drawn += 1;
@@ -567,19 +573,27 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       });
 
-      // Sort: Points DESC > GD DESC > GF DESC
-      const sorted = Object.values(teamStats).sort((a, b) => {
+      return Object.values(teamStats).sort((a, b) => {
         if (b.points !== a.points) return b.points - a.points;
         if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
         if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
         return a.teamName.localeCompare(b.teamName);
       });
+    };
 
-      result[group] = sorted;
+    if (activeTournament.format === '4_teams') {
+      const tableKey = groupList.length === 1 ? groupList[0] : '৪ দলীয় পয়েন্ট টেবিল';
+      result[tableKey] = computeStandingsForTeams(teams, tableKey);
+    }
+
+    groupList.forEach((group) => {
+      if (result[group]) return;
+      const groupTeams = teams.filter((t) => t.group === group);
+      result[group] = computeStandingsForTeams(groupTeams, group);
     });
 
     return result;
-  }, [activeTournament.groups, teams, matches]);
+  }, [activeTournament.groups, activeTournament.format, teams, matches]);
 
   // Derive Top Scorers for Active Tournament
   const topScorers = useMemo(() => {

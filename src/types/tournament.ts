@@ -8,6 +8,7 @@ export type EventType = 'goal' | 'yellow_card' | 'red_card';
 export type PlayerPosition = 'গোলকিপার' | 'ডিফেন্ডার' | 'মিডফিল্ডার' | 'ফরওয়ার্ড';
 export type TournamentFormat =
   | 'friendly'
+  | '4_teams'
   | '6_teams'
   | '8_teams'
   | '16_teams'

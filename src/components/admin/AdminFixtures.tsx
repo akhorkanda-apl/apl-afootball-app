@@ -67,7 +67,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
         team1Id,
         team2Id,
         round,
-        group: round === 'গ্রুপ পর্ব' ? group : undefined,
+        group: round === 'গ্রুপ পর্ব' || round === 'পয়েন্ট পর্ব' ? group : undefined,
         date,
         time,
         venue: venue.trim() || activeTournament.defaultVenue,
@@ -80,7 +80,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
         team1Score: 0,
         team2Score: 0,
         round,
-        group: round === 'গ্রুপ পর্ব' ? group : undefined,
+        group: round === 'গ্রুপ পর্ব' || round === 'পয়েন্ট পর্ব' ? group : undefined,
         date,
         time,
         venue: venue.trim() || activeTournament.defaultVenue,
@@ -188,6 +188,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
                 className="w-full min-h-[44px] bg-[#051813] border border-emerald-800 rounded-xl px-2.5 text-xs text-white"
               >
                 <option value="গ্রুপ পর্ব">গ্রুপ পর্ব</option>
+                <option value="পয়েন্ট পর্ব">পয়েন্ট / লিগ পর্ব</option>
                 <option value="কোয়ার্টার ফাইনাল">কোয়ার্টার ফাইনাল</option>
                 <option value="সেমিফাইনাল">সেমিফাইনাল</option>
                 <option value="ফাইনাল">ফাইনাল</option>
@@ -195,10 +196,10 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
               </select>
             </div>
 
-            {round === 'গ্রুপ পর্ব' && (
+            {(round === 'গ্রুপ পর্ব' || round === 'পয়েন্ট পর্ব') && (
               <div>
                 <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  গ্রুপ:
+                  গ্রুপ / টেবিল:
                 </label>
                 <select
                   value={group}

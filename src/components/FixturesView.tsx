@@ -41,6 +41,7 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
   const filterOptions = [
     { id: 'all', label: 'সকল ম্যাচ' },
     ...activeTournament.groups.map((g) => ({ id: g, label: g })),
+    { id: 'পয়েন্ট পর্ব', label: 'পয়েন্ট / লিগ পর্ব' },
     { id: 'কোয়ার্টার ফাইনাল', label: 'কোয়ার্টার ফাইনাল' },
     { id: 'সেমিফাইনাল', label: 'সেমিফাইনাল' },
     { id: 'ফাইনাল', label: 'ফাইনাল' },
