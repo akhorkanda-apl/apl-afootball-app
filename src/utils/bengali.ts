@@ -97,7 +97,22 @@ export function formatBengaliTime(timeStr: string): string {
     const [h, m] = timeStr.split(':');
     const hour = parseInt(h, 10);
     const minute = parseInt(m, 10);
-    const period = hour >= 12 ? 'বিকাল' : 'সকাল';
+
+    let period = 'সকাল';
+    if (hour >= 20 || hour < 4) {
+      period = 'রাত';
+    } else if (hour >= 4 && hour < 6) {
+      period = 'ভোর';
+    } else if (hour >= 6 && hour < 12) {
+      period = 'সকাল';
+    } else if (hour >= 12 && hour < 15) {
+      period = 'দুপুর';
+    } else if (hour >= 15 && hour < 18) {
+      period = 'বিকাল';
+    } else {
+      period = 'সন্ধ্যা';
+    }
+
     const hour12 = hour % 12 || 12;
     const minStr = minute < 10 ? `0${minute}` : `${minute}`;
     return `${period} ${toBengaliNumber(hour12)}:${toBengaliNumber(minStr)}`;
