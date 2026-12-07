@@ -28,6 +28,8 @@ import {
 import { MatchCommentary, MatchHalf, MatchStatus } from '../../types/tournament';
 import { soundEffects } from '../../utils/audio';
 import { parseLiveStreamUrl } from '../../utils/streaming';
+import { MatchGoalManager } from './MatchGoalManager';
+import { MatchCardManager } from './MatchCardManager';
 
 interface AdminLiveControllerProps {
   initialMatchId?: string;
@@ -57,6 +59,12 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
   const [selectedMatchId, setSelectedMatchId] = useState<string>(
     initialMatchId || activeLiveMatch?.id || matches[0]?.id || ''
   );
+
+  useEffect(() => {
+    if (initialMatchId) {
+      setSelectedMatchId(initialMatchId);
+    }
+  }, [initialMatchId]);
 
   // Live Commentary Input State
   const [commentaryText, setCommentaryText] = useState('');
@@ -177,11 +185,17 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
     e.preventDefault();
     if (!currentMatch || !goalTeamId || !goalPlayerName.trim()) return;
 
+    const cleanName = goalPlayerName.trim();
+    const teamPlayers =
+      goalTeamId === currentMatch.team1Id ? selectedTeam1Players : selectedTeam2Players;
+    const matchedPlayer = teamPlayers.find((p) => p.name === cleanName);
+
     addMatchEvent(currentMatch.id, {
       type: 'goal',
       teamId: goalTeamId,
-      playerName: goalPlayerName.trim(),
-      minute: Number(goalMinute) || currentMinute,
+      playerId: matchedPlayer?.id,
+      playerName: cleanName,
+      minute: Number.isFinite(goalMinute) ? Math.max(1, Math.min(150, goalMinute)) : currentMinute,
       detail: goalDetail,
     });
     soundEffects.playGoalChime();
@@ -202,12 +216,18 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
     e.preventDefault();
     if (!currentMatch || !cardTeamId || !cardPlayerName.trim()) return;
 
+    const cleanName = cardPlayerName.trim();
+    const teamPlayers =
+      cardTeamId === currentMatch.team1Id ? selectedTeam1Players : selectedTeam2Players;
+    const matchedPlayer = teamPlayers.find((p) => p.name === cleanName);
+
     addMatchEvent(currentMatch.id, {
       type: cardType,
       teamId: cardTeamId,
-      playerName: cardPlayerName.trim(),
-      minute: Number(cardMinute) || currentMinute,
-      detail: cardDetail,
+      playerId: matchedPlayer?.id,
+      playerName: cleanName,
+      minute: Number.isFinite(cardMinute) ? Math.max(1, Math.min(150, cardMinute)) : currentMinute,
+      detail: cardDetail.trim() || 'ট্যাকল ফাউল',
     });
     soundEffects.playWhistle(false);
     setShowCardModal(false);
@@ -622,6 +642,13 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
         </div>
       </div>
 
+      {/* Dedicated Goal Management System (Add, Edit & Delete Goals for Live / Post-Live / Completed Matches) */}
+      <MatchGoalManager
+        match={currentMatch}
+        team1={team1}
+        team2={team2}
+      />
+
       {/* Dedicated Live Stream Controller Section */}
       <div className="rounded-2xl bg-[#061c16] border border-emerald-700/60 p-4 space-y-3 shadow-lg">
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-emerald-900/50">
@@ -768,52 +795,12 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
         </form>
       </div>
 
-      {/* Events Logged & Undo List */}
-      <div className="rounded-2xl bg-[#061c16] border border-emerald-900/50 p-4">
-        <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider mb-2.5 pb-2 border-b border-emerald-900/40">
-          নথিভুক্ত ঘটনা ও বাতিল (Undo) সুবিধা
-        </h4>
-
-        {currentMatch.events.length === 0 ? (
-          <p className="text-xs text-slate-400 py-3 text-center">
-            এই ম্যাচে এখনও কোনো গোল বা কার্ড নথিভুক্ত করা হয়নি।
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {currentMatch.events.map((ev) => {
-              const eventTeam = teams.find((t) => t.id === ev.teamId);
-              return (
-                <div
-                  key={ev.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-[#07241c] border border-emerald-900/40 text-xs"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-amber-400">{num(ev.minute)}'</span>
-                    {ev.type === 'goal' && <span>⚽</span>}
-                    {ev.type === 'yellow_card' && (
-                      <span className="w-2.5 h-3.5 bg-yellow-400 rounded-xs inline-block" />
-                    )}
-                    {ev.type === 'red_card' && (
-                      <span className="w-2.5 h-3.5 bg-red-600 rounded-xs inline-block" />
-                    )}
-                    <span className="font-bold text-white">{ev.playerName}</span>
-                    <span className="text-[11px] text-slate-400">({eventTeam?.shortName})</span>
-                    {ev.detail && <span className="text-slate-400">· {ev.detail}</span>}
-                  </div>
-
-                  <button
-                    onClick={() => removeMatchEvent(currentMatch.id, ev.id)}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-red-400 hover:text-red-300 hover:bg-red-950/60 rounded-lg transition"
-                    title="মুছুন / আনডু"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {/* Dedicated Yellow & Red Card Management System (Add, Edit & Delete for Live / Completed Matches) */}
+      <MatchCardManager
+        match={currentMatch}
+        team1={team1}
+        team2={team2}
+      />
 
       {/* Live Ball-by-Ball Commentary Controller Station */}
       <div className="rounded-2xl bg-[#061c16] border border-emerald-900/50 p-4 space-y-3">
@@ -1088,21 +1075,38 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   খেলোয়াড়:
                 </label>
-                <select
-                  onChange={(e) => setCardPlayerName(e.target.value)}
-                  value={cardPlayerName}
-                  className="w-full min-h-[44px] bg-slate-800 border border-slate-700 rounded-xl px-3 text-xs text-white"
-                >
-                  <option value="">-- খেলোয়াড় নির্বাচন করুন --</option>
-                  {(cardTeamId === currentMatch.team1Id
-                    ? selectedTeam1Players
-                    : selectedTeam2Players
-                  ).map((p) => (
-                    <option key={p.id} value={p.name}>
-                      #{p.jerseyNumber} - {p.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-1.5">
+                  <select
+                    onChange={(e) => setCardPlayerName(e.target.value)}
+                    value={
+                      (cardTeamId === currentMatch.team1Id
+                        ? selectedTeam1Players
+                        : selectedTeam2Players
+                      ).some((p) => p.name === cardPlayerName)
+                        ? cardPlayerName
+                        : ''
+                    }
+                    className="w-full min-h-[44px] bg-slate-800 border border-slate-700 rounded-xl px-3 text-xs text-white"
+                  >
+                    <option value="">-- খেলোয়াড় নির্বাচন করুন --</option>
+                    {(cardTeamId === currentMatch.team1Id
+                      ? selectedTeam1Players
+                      : selectedTeam2Players
+                    ).map((p) => (
+                      <option key={p.id} value={p.name}>
+                        #{p.jerseyNumber} - {p.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text"
+                    placeholder="অথবা সরাসরি খেলোয়াড়ের নাম লিখুন..."
+                    value={cardPlayerName}
+                    onChange={(e) => setCardPlayerName(e.target.value)}
+                    className="w-full min-h-[44px] bg-slate-800 border border-slate-700 rounded-xl px-3 text-xs text-white placeholder-slate-500"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">

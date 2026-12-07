@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   LogOut,
@@ -34,12 +34,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   initialMatchIdForLive,
 }) => {
   const { isAdmin, adminUser, isAuthChecking, logoutAdmin, activeTournament } = useTournament();
-  const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>(
-    initialMatchIdForLive ? 'live' : 'live'
-  );
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>('live');
   const [targetMatchIdForLive, setTargetMatchIdForLive] = useState<string | undefined>(
     initialMatchIdForLive
   );
+
+  useEffect(() => {
+    if (isOpen && initialMatchIdForLive) {
+      setTargetMatchIdForLive(initialMatchIdForLive);
+      setActiveAdminTab('live');
+    }
+  }, [isOpen, initialMatchIdForLive]);
 
   if (!isOpen) return null;
 

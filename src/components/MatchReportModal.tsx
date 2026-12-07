@@ -33,8 +33,12 @@ export const MatchReportModal: React.FC<MatchReportModalProps> = ({
     window.print();
   };
 
-  const goals = match.events.filter((e) => e.type === 'goal');
-  const cards = match.events.filter((e) => e.type === 'yellow_card' || e.type === 'red_card');
+  const goals = [...match.events]
+    .filter((e) => e.type === 'goal')
+    .sort((a, b) => a.minute - b.minute);
+  const cards = [...match.events]
+    .filter((e) => e.type === 'yellow_card' || e.type === 'red_card')
+    .sort((a, b) => a.minute - b.minute);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto print:p-0 print:bg-white animate-in fade-in">
@@ -171,6 +175,48 @@ export const MatchReportModal: React.FC<MatchReportModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Yellow & Red Cards Breakdown */}
+          {cards.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold text-amber-400 print:text-black mb-2 uppercase tracking-wide">
+                🟨🟥 হলুদ ও লাল কার্ড বিবরণী:
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {cards.map((c) => {
+                  const cTeam = c.teamId === match.team1Id ? team1?.name : team2?.name;
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-2 rounded-lg bg-slate-800/60 print:bg-slate-100 flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-display font-bold text-amber-400 print:text-black shrink-0">
+                          {num(c.minute)}'
+                        </span>
+                        <span
+                          className={`w-2.5 h-3.5 rounded-xs shrink-0 inline-block ${
+                            c.type === 'red_card' ? 'bg-red-600' : 'bg-yellow-400'
+                          }`}
+                        />
+                        <span className="font-bold text-white print:text-black truncate">
+                          {c.playerName}
+                        </span>
+                        {c.detail && (
+                          <span className="text-[10px] text-slate-400 print:text-slate-600 truncate">
+                            ({c.detail})
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-400 print:text-slate-700 shrink-0 ml-2">
+                        {cTeam}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Man of the Match */}
           {match.manOfTheMatchPlayerName && (

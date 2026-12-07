@@ -105,7 +105,9 @@ interface TournamentContextType {
   setMatchHalf: (matchId: string, half: MatchHalf) => void;
   setMatchStatus: (matchId: string, status: MatchStatus) => void;
   addMatchEvent: (matchId: string, eventData: Omit<MatchEvent, 'id'>) => void;
+  updateMatchEvent: (matchId: string, eventId: string, updates: Partial<Omit<MatchEvent, 'id'>>) => void;
   removeMatchEvent: (matchId: string, eventId: string) => void;
+  syncMatchScoreFromGoals: (matchId: string) => void;
   setManOfTheMatch: (matchId: string, playerId: string, playerName: string, teamId: string) => void;
   updateScoresDirectly: (matchId: string, team1Score: number, team2Score: number) => void;
   updatePenaltyShootout: (
@@ -884,6 +886,9 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
+  const sortEventsChronologically = (list: MatchEvent[]) =>
+    [...list].sort((a, b) => a.minute - b.minute);
+
   const addMatchEvent = (matchId: string, eventData: Omit<MatchEvent, 'id'>) => {
     const target = matches.find((m) => m.id === matchId);
     if (!target) return;
@@ -901,9 +906,46 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     updateMatch(matchId, {
-      events: [...target.events, newEvent],
+      events: sortEventsChronologically([...target.events, newEvent]),
       team1Score: t1Score,
       team2Score: t2Score,
+    });
+  };
+
+  const updateMatchEvent = (
+    matchId: string,
+    eventId: string,
+    updates: Partial<Omit<MatchEvent, 'id'>>
+  ) => {
+    const target = matches.find((m) => m.id === matchId);
+    if (!target) return;
+
+    const oldEv = target.events.find((e) => e.id === eventId);
+    if (!oldEv) return;
+
+    const nextEv: MatchEvent = { ...oldEv, ...updates };
+
+    let t1Score = target.team1Score;
+    let t2Score = target.team2Score;
+
+    // Reverse old goal impact if it was a goal
+    if (oldEv.type === 'goal') {
+      if (oldEv.teamId === target.team1Id && t1Score > 0) t1Score -= 1;
+      else if (oldEv.teamId === target.team2Id && t2Score > 0) t2Score -= 1;
+    }
+
+    // Apply new goal impact if updated event is a goal
+    if (nextEv.type === 'goal') {
+      if (nextEv.teamId === target.team1Id) t1Score += 1;
+      else if (nextEv.teamId === target.team2Id) t2Score += 1;
+    }
+
+    updateMatch(matchId, {
+      events: sortEventsChronologically(
+        target.events.map((e) => (e.id === eventId ? nextEv : e))
+      ),
+      team1Score: Math.max(0, t1Score),
+      team2Score: Math.max(0, t2Score),
     });
   };
 
@@ -922,9 +964,27 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     updateMatch(matchId, {
-      events: target.events.filter((e) => e.id !== eventId),
-      team1Score: t1Score,
-      team2Score: t2Score,
+      events: sortEventsChronologically(target.events.filter((e) => e.id !== eventId)),
+      team1Score: Math.max(0, t1Score),
+      team2Score: Math.max(0, t2Score),
+    });
+  };
+
+  const syncMatchScoreFromGoals = (matchId: string) => {
+    const target = matches.find((m) => m.id === matchId);
+    if (!target) return;
+
+    const t1Goals = target.events.filter(
+      (e) => e.type === 'goal' && e.teamId === target.team1Id
+    ).length;
+    const t2Goals = target.events.filter(
+      (e) => e.type === 'goal' && e.teamId === target.team2Id
+    ).length;
+
+    updateMatch(matchId, {
+      team1Score: t1Goals,
+      team2Score: t2Goals,
+      events: sortEventsChronologically(target.events),
     });
   };
 
@@ -1193,7 +1253,9 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setMatchHalf,
         setMatchStatus,
         addMatchEvent,
+        updateMatchEvent,
         removeMatchEvent,
+        syncMatchScoreFromGoals,
         setManOfTheMatch,
         updateScoresDirectly,
         updatePenaltyShootout,

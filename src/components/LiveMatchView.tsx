@@ -268,6 +268,24 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
                     ম্যানেজার: {team1.managerName}
                   </span>
                 )}
+                {(() => {
+                  const t1Goals = [...match.events]
+                    .filter((ev) => ev.type === 'goal' && ev.teamId === match.team1Id)
+                    .sort((a, b) => a.minute - b.minute);
+                  if (t1Goals.length === 0) return null;
+                  return (
+                    <div className="mt-1.5 space-y-0.5 w-full">
+                      {t1Goals.map((g) => (
+                        <div
+                          key={g.id}
+                          className="text-[10px] text-emerald-300/95 font-medium truncate"
+                        >
+                          ⚽ {g.playerName} {num(g.minute)}'
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Score Center */}
@@ -309,6 +327,24 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
                     ম্যানেজার: {team2.managerName}
                   </span>
                 )}
+                {(() => {
+                  const t2Goals = [...match.events]
+                    .filter((ev) => ev.type === 'goal' && ev.teamId === match.team2Id)
+                    .sort((a, b) => a.minute - b.minute);
+                  if (t2Goals.length === 0) return null;
+                  return (
+                    <div className="mt-1.5 space-y-0.5 w-full">
+                      {t2Goals.map((g) => (
+                        <div
+                          key={g.id}
+                          className="text-[10px] text-emerald-300/95 font-medium truncate"
+                        >
+                          ⚽ {g.playerName} {num(g.minute)}'
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -392,7 +428,7 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
               }`}
             >
               <span>⚽</span>
-              <span>ম্যাচ মুহূর্ত ও গোল ({num(match.events.length)})</span>
+              <span>ম্যাচ মুহূর্ত (গোল ও কার্ড) ({num(match.events.length)})</span>
             </button>
             <button
               onClick={() => setActiveFeedTab('commentary')}
@@ -417,7 +453,9 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {match.events.map((ev) => {
+                  {[...match.events]
+                    .sort((a, b) => a.minute - b.minute)
+                    .map((ev) => {
                     const eventTeam = getTeam(ev.teamId);
                     const isT1 = ev.teamId === match.team1Id;
 

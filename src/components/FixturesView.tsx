@@ -299,6 +299,74 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                   </div>
                 </div>
 
+                {/* Compact Goal Scorers & Cards Summary */}
+                {(() => {
+                  const matchGoals = [...m.events]
+                    .filter((ev) => ev.type === 'goal')
+                    .sort((a, b) => a.minute - b.minute);
+                  const matchCards = [...m.events]
+                    .filter((ev) => ev.type === 'yellow_card' || ev.type === 'red_card')
+                    .sort((a, b) => a.minute - b.minute);
+
+                  if (matchGoals.length === 0 && matchCards.length === 0) return null;
+
+                  const t1Goals = matchGoals.filter((g) => g.teamId === m.team1Id);
+                  const t2Goals = matchGoals.filter((g) => g.teamId === m.team2Id);
+                  const t1Cards = matchCards.filter((c) => c.teamId === m.team1Id);
+                  const t2Cards = matchCards.filter((c) => c.teamId === m.team2Id);
+
+                  return (
+                    <div className="pb-2 space-y-1 text-[10px]">
+                      {matchGoals.length > 0 && (
+                        <div className="text-emerald-300/90 flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0 truncate">
+                            {t1Goals.length > 0 && (
+                              <span>
+                                ⚽ {t1Goals.map((g) => `${g.playerName} ${num(g.minute)}'`).join(', ')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0 truncate text-right">
+                            {t2Goals.length > 0 && (
+                              <span>
+                                ⚽ {t2Goals.map((g) => `${g.playerName} ${num(g.minute)}'`).join(', ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {matchCards.length > 0 && (
+                        <div className="text-amber-300/90 flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0 truncate">
+                            {t1Cards.length > 0 && (
+                              <span>
+                                {t1Cards
+                                  .map(
+                                    (c) =>
+                                      `${c.type === 'red_card' ? '🟥' : '🟨'} ${c.playerName} ${num(c.minute)}'`
+                                  )
+                                  .join(', ')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0 truncate text-right">
+                            {t2Cards.length > 0 && (
+                              <span>
+                                {t2Cards
+                                  .map(
+                                    (c) =>
+                                      `${c.type === 'red_card' ? '🟥' : '🟨'} ${c.playerName} ${num(c.minute)}'`
+                                  )
+                                  .join(', ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Match Venue, Referee & Date */}
                 <div className="pt-2 border-t border-emerald-900/30 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                   <div className="flex items-center gap-2 truncate">
