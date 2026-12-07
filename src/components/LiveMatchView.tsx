@@ -28,6 +28,7 @@ import {
   getMatchStatusLabel,
   isMatchConcludedStatus,
   isMatchLiveStatus,
+  parseMatchScheduleDateTime,
   shareMatchSummary,
   toBengaliNumber,
 } from '../utils/bengali';
@@ -35,6 +36,7 @@ import { MatchReportModal } from './MatchReportModal';
 import { LineupModal } from './LineupModal';
 import { LiveStreamPlayer } from './LiveStreamPlayer';
 import { CricketLiveView } from './CricketLiveView';
+import { MatchCountdown } from './MatchCountdown';
 import { soundEffects } from '../utils/audio';
 import { downloadMatchScorecardImage } from '../utils/scorecardImage';
 import { ballsToOversString } from '../utils/cricket';
@@ -90,7 +92,21 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
   const recentCompleted = matches
     .filter((m) => isMatchConcludedStatus(m.status))
     .slice(0, 3);
-  const nextUpcoming = matches.find((m) => m.status === 'upcoming');
+  const nextUpcoming = (() => {
+    const upcomingList = matches.filter((m) => m.status === 'upcoming');
+    if (upcomingList.length === 0) return undefined;
+    const now = Date.now();
+    const sorted = [...upcomingList].sort((a, b) => {
+      const ta = parseMatchScheduleDateTime(a.date, a.time)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const tb = parseMatchScheduleDateTime(b.date, b.time)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+    const nextFuture = sorted.find((m) => {
+      const ts = parseMatchScheduleDateTime(m.date, m.time)?.getTime();
+      return ts !== undefined && ts > now;
+    });
+    return nextFuture || sorted[0];
+  })();
 
   const match = activeLiveMatch;
   const team1 = match ? getTeam(match.team1Id) : null;
@@ -279,21 +295,33 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
 
           {/* Central Scoreboard Arena */}
           <div className="relative z-10 px-4 pt-4 pb-3">
-            {/* Live Clock & Half status */}
-            <div className="text-center mb-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-emerald-700/40 shadow-inner">
-                <Clock className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                <span className="font-display font-bold text-amber-400 text-sm tracking-wider">
-                  {useBengaliNumerals
-                    ? formatTimer(match.elapsedSeconds)
-                    : `${Math.floor(match.elapsedSeconds / 60)}:${match.elapsedSeconds % 60 < 10 ? '0' : ''}${match.elapsedSeconds % 60}`}
-                </span>
-                <span className="text-slate-500 text-xs">·</span>
-                <span className="text-xs font-semibold text-slate-300">
-                  {getMatchHalfLabel(match.currentHalf)}
-                </span>
+            {/* Live Clock & Half status OR Scheduled Match Countdown */}
+            {match.status === 'upcoming' || match.status === 'postponed' ? (
+              <div className="mb-3">
+                <MatchCountdown
+                  date={match.date}
+                  time={match.time}
+                  status={match.status}
+                  useBengaliNumerals={useBengaliNumerals}
+                  variant="card"
+                />
               </div>
-            </div>
+            ) : (
+              <div className="text-center mb-3">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-emerald-700/40 shadow-inner">
+                  <Clock className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                  <span className="font-display font-bold text-amber-400 text-sm tracking-wider">
+                    {useBengaliNumerals
+                      ? formatTimer(match.elapsedSeconds)
+                      : `${Math.floor(match.elapsedSeconds / 60)}:${match.elapsedSeconds % 60 < 10 ? '0' : ''}${match.elapsedSeconds % 60}`}
+                  </span>
+                  <span className="text-slate-500 text-xs">·</span>
+                  <span className="text-xs font-semibold text-slate-300">
+                    {getMatchHalfLabel(match.currentHalf)}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Teams & Score Display */}
             <div className="grid grid-cols-7 items-center gap-2 py-1">
@@ -689,6 +717,15 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
               <span>{nextUpcoming.referee}</span>
             )}
           </div>
+
+          <MatchCountdown
+            date={nextUpcoming.date}
+            time={nextUpcoming.time}
+            status={nextUpcoming.status}
+            useBengaliNumerals={useBengaliNumerals}
+            variant="card"
+            className="mt-3"
+          />
         </div>
       )}
 

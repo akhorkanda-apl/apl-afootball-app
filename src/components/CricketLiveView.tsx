@@ -33,6 +33,7 @@ import {
 } from '../utils/cricket';
 import { downloadMatchScorecardImage } from '../utils/scorecardImage';
 import { LiveStreamPlayer } from './LiveStreamPlayer';
+import { MatchCountdown } from './MatchCountdown';
 
 interface CricketLiveViewProps {
   match: Match;
@@ -217,6 +218,17 @@ export const CricketLiveView: React.FC<CricketLiveViewProps> = ({
 
         {/* Scoreboard Body */}
         <div className="p-4 space-y-3">
+          {/* Upcoming / Postponed Countdown */}
+          {(match.status === 'upcoming' || match.status === 'postponed') && (
+            <MatchCountdown
+              date={match.date}
+              time={match.time}
+              status={match.status}
+              useBengaliNumerals={useBengaliNumerals}
+              variant="card"
+            />
+          )}
+
           {/* Toss Pill */}
           {cd?.tossWinnerTeamId && (
             <div className="text-[11px] text-emerald-300/90 font-medium text-center">

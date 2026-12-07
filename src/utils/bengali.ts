@@ -173,6 +173,139 @@ export function formatBengaliTime(timeStr: string): string {
   }
 }
 
+export function getLocalTodayDateInput(offsetDays = 0): string {
+  const d = new Date();
+  if (offsetDays !== 0) {
+    d.setDate(d.getDate() + offsetDays);
+  }
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function parseMatchScheduleDateTime(dateStr?: string, timeStr?: string): Date | null {
+  if (!dateStr) return null;
+  const cleanDate = dateStr.trim().replace(/\//g, '-');
+  const dateParts = cleanDate.split('-');
+  if (dateParts.length !== 3) return null;
+
+  const year = parseInt(dateParts[0], 10);
+  const month = parseInt(dateParts[1], 10);
+  const day = parseInt(dateParts[2], 10);
+
+  if (
+    Number.isNaN(year) ||
+    Number.isNaN(month) ||
+    Number.isNaN(day) ||
+    year < 1970 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  if (timeStr && timeStr.trim()) {
+    const timeParts = timeStr.trim().split(':');
+    hour = parseInt(timeParts[0] ?? '0', 10);
+    minute = parseInt(timeParts[1] ?? '0', 10);
+    second = parseInt(timeParts[2] ?? '0', 10);
+    if (
+      Number.isNaN(hour) ||
+      Number.isNaN(minute) ||
+      Number.isNaN(second) ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59 ||
+      second < 0 ||
+      second > 59
+    ) {
+      return null;
+    }
+  }
+
+  // Construct strictly in local wall-clock time (no UTC parsing shift)
+  const target = new Date(year, month - 1, day, hour, minute, second, 0);
+  if (
+    target.getFullYear() !== year ||
+    target.getMonth() !== month - 1 ||
+    target.getDate() !== day
+  ) {
+    return null;
+  }
+  return target;
+}
+
+export interface MatchCountdownInfo {
+  isValid: boolean;
+  targetMs: number;
+  diffMs: number;
+  isExpired: boolean;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function getMatchCountdownInfo(
+  dateStr?: string,
+  timeStr?: string,
+  nowMs: number = Date.now()
+): MatchCountdownInfo {
+  const target = parseMatchScheduleDateTime(dateStr, timeStr);
+  if (!target) {
+    return {
+      isValid: false,
+      targetMs: 0,
+      diffMs: 0,
+      isExpired: false,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+    };
+  }
+
+  const targetMs = target.getTime();
+  const diffMs = targetMs - nowMs;
+
+  if (diffMs <= 0) {
+    return {
+      isValid: true,
+      targetMs,
+      diffMs,
+      isExpired: true,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+    };
+  }
+
+  const totalSeconds = Math.ceil(diffMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return {
+    isValid: true,
+    targetMs,
+    diffMs,
+    isExpired: false,
+    days,
+    hours,
+    minutes,
+    seconds,
+  };
+}
+
 /**
  * Generate formatted match summary in Bengali for WhatsApp, Facebook, or Clipboard
  */

@@ -16,6 +16,7 @@ import { Match } from '../../types/tournament';
 import {
   formatBengaliDate,
   formatBengaliTime,
+  getLocalTodayDateInput,
   getMatchStatusLabel,
   isMatchConcludedStatus,
   isMatchLiveStatus,
@@ -26,6 +27,7 @@ import {
   createDefaultCricketMatchData,
   getDefaultCricketRules,
 } from '../../utils/cricket';
+import { MatchCountdown } from '../MatchCountdown';
 import { MatchGoalManager } from './MatchGoalManager';
 import { MatchCardManager } from './MatchCardManager';
 import { CricketScorecardEditor } from './CricketScorecardEditor';
@@ -81,7 +83,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
   const [team2Id, setTeam2Id] = useState<string>(teams[1]?.id || '');
   const [round, setRound] = useState<string>('গ্রুপ পর্ব');
   const [group, setGroup] = useState<string>(activeTournament.groups[0] || 'গ্রুপ ক');
-  const [date, setDate] = useState<string>('2026-11-15');
+  const [date, setDate] = useState<string>(() => getLocalTodayDateInput());
   const [time, setTime] = useState<string>('15:30');
   const [venue, setVenue] = useState<string>(activeTournament.defaultVenue || 'আখরকান্দা হাই স্কুল মাঠ');
   const [referee, setReferee] = useState<string>('');
@@ -90,7 +92,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
   const [koRound, setKoRound] = useState<string>('সেমিফাইনাল');
   const [koTeam1, setKoTeam1] = useState<string>(teams[0]?.id || '');
   const [koTeam2, setKoTeam2] = useState<string>(teams[1]?.id || '');
-  const [koDate, setKoDate] = useState<string>('2026-11-18');
+  const [koDate, setKoDate] = useState<string>(() => getLocalTodayDateInput(1));
   const [koTime, setKoTime] = useState<string>('15:30');
 
   const resetForm = () => {
@@ -98,7 +100,7 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
     setTeam2Id(teams[1]?.id || '');
     setRound('গ্রুপ পর্ব');
     setGroup(activeTournament.groups[0] || 'গ্রুপ ক');
-    setDate('2026-11-15');
+    setDate(getLocalTodayDateInput());
     setTime('15:30');
     setVenue(activeTournament.defaultVenue || 'আখরকান্দা হাই স্কুল মাঠ');
     setReferee('');
@@ -338,6 +340,18 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
                 ম্যাচ যোগ করুন
               </button>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#04140f] border border-emerald-900/50 rounded-xl px-3 py-2">
+              <span className="text-slate-300">
+                নির্ধারিত সময়: <strong className="text-amber-300">{formatBengaliDate(koDate)} · {formatBengaliTime(koTime)}</strong>
+              </span>
+              <MatchCountdown
+                date={koDate}
+                time={koTime}
+                status="upcoming"
+                useBengaliNumerals={useBengaliNumerals}
+                variant="compact"
+              />
+            </div>
           </form>
         </div>
       )}
@@ -464,6 +478,19 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
                 required
               />
             </div>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-[#04140f] border border-emerald-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-300">
+              সঠিক তারিখ ও সময়: <strong className="text-amber-300">{formatBengaliDate(date)} · {formatBengaliTime(time)}</strong>
+            </span>
+            <MatchCountdown
+              date={date}
+              time={time}
+              status="upcoming"
+              useBengaliNumerals={useBengaliNumerals}
+              variant="compact"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -645,6 +672,18 @@ export const AdminFixtures: React.FC<AdminFixturesProps> = ({ onGoToLiveControll
                     </span>
                   )}
                 </div>
+
+                {(m.status === 'upcoming' || m.status === 'postponed') && (
+                  <div className="pt-0.5">
+                    <MatchCountdown
+                      date={m.date}
+                      time={m.time}
+                      status={m.status}
+                      useBengaliNumerals={useBengaliNumerals}
+                      variant="compact"
+                    />
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between pt-2 border-t border-emerald-900/40 text-xs text-slate-400 gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 text-[11px] truncate">

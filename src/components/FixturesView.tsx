@@ -24,6 +24,7 @@ import {
 } from '../utils/bengali';
 import { ballsToOversString } from '../utils/cricket';
 import { KnockoutBracketView } from './KnockoutBracketView';
+import { MatchCountdown } from './MatchCountdown';
 
 interface FixturesViewProps {
   onSelectLiveMatch?: (matchId: string) => void;
@@ -335,6 +336,18 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                 {isCr && m.cricketData?.resultSummary && (
                   <div className="pb-2 text-center text-[11px] font-bold text-amber-300">
                     {m.cricketData.resultSummary}
+                  </div>
+                )}
+
+                {(m.status === 'upcoming' || m.status === 'postponed') && (
+                  <div className="pb-2.5 flex justify-center">
+                    <MatchCountdown
+                      date={m.date}
+                      time={m.time}
+                      status={m.status}
+                      useBengaliNumerals={useBengaliNumerals}
+                      variant="compact"
+                    />
                   </div>
                 )}
 
