@@ -30,6 +30,8 @@ import { soundEffects } from '../../utils/audio';
 import { parseLiveStreamUrl } from '../../utils/streaming';
 import { MatchGoalManager } from './MatchGoalManager';
 import { MatchCardManager } from './MatchCardManager';
+import { AdminCricketController } from './AdminCricketController';
+import { ballsToOversString } from '../../utils/cricket';
 
 interface AdminLiveControllerProps {
   initialMatchId?: string;
@@ -37,6 +39,7 @@ interface AdminLiveControllerProps {
 
 export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initialMatchId }) => {
   const {
+    activeTournament,
     matches,
     teams,
     activeLiveMatch,
@@ -283,16 +286,24 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
           {matches.map((m) => {
             const t1 = teams.find((t) => t.id === m.team1Id);
             const t2 = teams.find((t) => t.id === m.team2Id);
+            const isCr = (m.sportType || activeTournament.sportType) === 'cricket' || Boolean(m.cricketData);
+            const scoreLabel = isCr && m.cricketData?.innings1
+              ? `${m.cricketData.innings1.totalRuns}/${m.cricketData.innings1.wickets} (${ballsToOversString(m.cricketData.innings1.legalBalls)}) vs ${m.cricketData.innings2 ? `${m.cricketData.innings2.totalRuns}/${m.cricketData.innings2.wickets}` : '০/০'}`
+              : `${m.team1Score} - ${m.team2Score}`;
             return (
               <option key={m.id} value={m.id}>
-                [{getMatchStatusLabel(m.status)}] {t1?.name || 'দল ১'} ({m.team1Score}) বনাম ({m.team2Score}) {t2?.name || 'দল ২'} - {m.round}
+                {isCr ? '🏏' : '⚽'} [{getMatchStatusLabel(m.status)}] {t1?.name || 'দল ১'} ({scoreLabel}) {t2?.name || 'দল ২'} - {m.round}
               </option>
             );
           })}
         </select>
       </div>
 
-      {/* Main Live Controller Panel */}
+      {(currentMatch.sportType || activeTournament.sportType) === 'cricket' || currentMatch.cricketData ? (
+        <AdminCricketController match={currentMatch} />
+      ) : (
+      <>
+      {/* Main Live Controller Panel (Football) */}
       <div className="rounded-2xl bg-gradient-to-b from-[#092a20] via-[#061e18] to-[#04140f] border border-emerald-800/60 p-4 shadow-xl">
         {/* Match Half Status Pills */}
         <div className="flex items-center justify-between gap-1 overflow-x-auto pb-3 border-b border-emerald-900/50">
@@ -1243,6 +1254,8 @@ export const AdminLiveController: React.FC<AdminLiveControllerProps> = ({ initia
             </form>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

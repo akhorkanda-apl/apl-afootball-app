@@ -20,6 +20,9 @@ import {
 } from '../lib/supabase';
 import {
   CommitteeMember,
+  CricketBatterStat,
+  CricketBowlerStat,
+  CricketMatchData,
   GroupStanding,
   Match,
   MatchCommentary,
@@ -28,11 +31,14 @@ import {
   MatchStatus,
   OrganizationSettings,
   Player,
+  PlayerPosition,
   Team,
   TopMoM,
   TopScorer,
   Tournament,
 } from '../types/tournament';
+import { isMatchConcludedStatus, isMatchLiveStatus } from '../utils/bengali';
+import { deriveCricketMatchOutcome, getDefaultCricketRules, getMaxWicketsForRules } from '../utils/cricket';
 
 interface TournamentContextType {
   orgSettings: OrganizationSettings;
@@ -50,6 +56,8 @@ interface TournamentContextType {
   standingsByGroup: Record<string, GroupStanding[]>;
   topScorers: TopScorer[];
   topMoMs: TopMoM[];
+  topCricketBatters: CricketBatterStat[];
+  topCricketBowlers: CricketBowlerStat[];
 
   // Committee & Directory
   committeeMembers: CommitteeMember[];
@@ -128,6 +136,19 @@ interface TournamentContextType {
     isStreamingLive: boolean,
     liveStreamUrl: string
   ) => Promise<boolean>;
+
+  // Cricket & Tournament Progression Operations
+  updateCricketMatchData: (
+    matchId: string,
+    cricketData: CricketMatchData,
+    nextStatus?: MatchStatus
+  ) => void;
+  setWalkoverWinner: (matchId: string, winnerTeamId: string) => void;
+  addQuickPlayer: (teamId: string, name: string, position?: PlayerPosition) => Player | null;
+  advanceKnockoutFixtures: (
+    round: string,
+    pairs: Array<{ team1Id: string; team2Id: string; group?: string; date?: string; time?: string }>
+  ) => Match[];
 
   // Backup & Reset
   exportBackupJson: () => string;
@@ -220,13 +241,13 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Active Live Match Selector
   const [activeLiveMatchId, setActiveLiveMatchId] = useState<string | null>(() => {
-    const live = activeTournament.matches.find((m) => m.status === 'live');
+    const live = activeTournament.matches.find((m) => isMatchLiveStatus(m.status));
     return live ? live.id : (activeTournament.matches[0]?.id || null);
   });
 
   // When switching tournaments, update active live match default
   useEffect(() => {
-    const live = activeTournament.matches.find((m) => m.status === 'live');
+    const live = activeTournament.matches.find((m) => isMatchLiveStatus(m.status));
     setActiveLiveMatchId(live ? live.id : (activeTournament.matches[0]?.id || null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTournamentId]);
@@ -237,7 +258,7 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       activeLiveMatchId &&
       !activeTournament.matches.some((m) => m.id === activeLiveMatchId)
     ) {
-      const live = activeTournament.matches.find((m) => m.status === 'live');
+      const live = activeTournament.matches.find((m) => isMatchLiveStatus(m.status));
       setActiveLiveMatchId(live ? live.id : (activeTournament.matches[0]?.id || null));
     }
   }, [activeTournament.matches, activeLiveMatchId]);
@@ -503,18 +524,21 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const found = matches.find((m) => m.id === activeLiveMatchId);
       if (found) return found;
     }
-    return matches.find((m) => m.status === 'live') || matches[0];
+    return matches.find((m) => isMatchLiveStatus(m.status)) || matches[0];
   }, [matches, activeLiveMatchId]);
 
-  // Derive Standings by Group for Active Tournament (Win = 3, Draw = 1, Loss = 0)
+  // Derive Standings by Group for Active Tournament (Football: Win=3, Draw=1 | Cricket: Win=2, Tie/NR=1 + NRR)
   const standingsByGroup = useMemo(() => {
     const result: Record<string, GroupStanding[]> = {};
     const groupList = activeTournament.groups || [];
+    const isCricketTournament = activeTournament.sportType === 'cricket';
+    const defaultRules = activeTournament.cricketRules || getDefaultCricketRules('short_pitch');
     const nonLeagueRounds = new Set([
       'ফাইনাল',
       'সেমিফাইনাল',
       'কোয়ার্টার ফাইনাল',
       'কোয়ার্টার ফাইনাল',
+      'রাউন্ড অফ ১৬',
       'প্রীতি ম্যাচ',
     ]);
 
@@ -533,23 +557,119 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           won: 0,
           drawn: 0,
           lost: 0,
+          noResultOrTied: 0,
           goalsFor: 0,
           goalsAgainst: 0,
           goalDifference: 0,
+          runsScored: 0,
+          ballsFaced: 0,
+          runsConceded: 0,
+          ballsBowled: 0,
+          netRunRate: 0,
           points: 0,
         };
       });
 
-      // Process completed group/league stage matches only
+      // Process concluded group/league stage matches only
       matches.forEach((m) => {
-        if (m.status !== 'completed') return;
+        if (!isMatchConcludedStatus(m.status)) return;
         if (nonLeagueRounds.has(m.round)) return;
         const t1 = teamStats[m.team1Id];
         const t2 = teamStats[m.team2Id];
+        if (!t1 || !t2) return;
 
-        if (t1 && t2) {
-          t1.played += 1;
-          t2.played += 1;
+        t1.played += 1;
+        t2.played += 1;
+
+        const isCricketMatch = isCricketTournament || m.sportType === 'cricket' || Boolean(m.cricketData);
+
+        if (isCricketMatch) {
+          if (m.status === 'abandoned') {
+            t1.noResultOrTied = (t1.noResultOrTied || 0) + 1;
+            t2.noResultOrTied = (t2.noResultOrTied || 0) + 1;
+            t1.drawn += 1;
+            t2.drawn += 1;
+            t1.points += 1;
+            t2.points += 1;
+            return;
+          }
+
+          if (m.status === 'walkover') {
+            const wId = m.cricketData?.walkoverWinnerTeamId;
+            if (wId === m.team1Id) {
+              t1.won += 1;
+              t1.points += 2;
+              t2.lost += 1;
+            } else if (wId === m.team2Id) {
+              t2.won += 1;
+              t2.points += 2;
+              t1.lost += 1;
+            }
+            return;
+          }
+
+          const cd = m.cricketData;
+          const rules = cd?.rules || defaultRules;
+          const maxWickets = getMaxWicketsForRules(rules);
+          const fullInningsBalls = Math.max(1, rules.oversPerInnings) * 6;
+
+          const outcome = deriveCricketMatchOutcome(m, teams, useBengaliNumerals);
+          if (outcome.winnerTeamId === m.team1Id) {
+            t1.won += 1;
+            t1.points += 2;
+            t2.lost += 1;
+          } else if (outcome.winnerTeamId === m.team2Id) {
+            t2.won += 1;
+            t2.points += 2;
+            t1.lost += 1;
+          } else {
+            t1.noResultOrTied = (t1.noResultOrTied || 0) + 1;
+            t2.noResultOrTied = (t2.noResultOrTied || 0) + 1;
+            t1.drawn += 1;
+            t2.drawn += 1;
+            t1.points += 1;
+            t2.points += 1;
+          }
+
+          if (cd?.innings1 && cd?.innings2) {
+            const innList = [cd.innings1, cd.innings2];
+            innList.forEach((inn) => {
+              const batTeam = teamStats[inn.battingTeamId];
+              const bowlTeam = teamStats[inn.bowlingTeamId];
+              const effectiveBalls =
+                inn.wickets >= maxWickets ? fullInningsBalls : Math.max(0, inn.legalBalls);
+              if (batTeam && bowlTeam && effectiveBalls > 0) {
+                batTeam.runsScored = (batTeam.runsScored || 0) + inn.totalRuns;
+                batTeam.ballsFaced = (batTeam.ballsFaced || 0) + effectiveBalls;
+                bowlTeam.runsConceded = (bowlTeam.runsConceded || 0) + inn.totalRuns;
+                bowlTeam.ballsBowled = (bowlTeam.ballsBowled || 0) + effectiveBalls;
+              }
+            });
+          }
+        } else {
+          // Football Scoring
+          if (m.status === 'abandoned') {
+            t1.drawn += 1;
+            t2.drawn += 1;
+            t1.points += 1;
+            t2.points += 1;
+            return;
+          }
+
+          if (m.status === 'walkover') {
+            const wId = m.cricketData?.walkoverWinnerTeamId;
+            if (wId === m.team1Id) {
+              t1.won += 1;
+              t1.points += 3;
+              t2.lost += 1;
+            } else if (wId === m.team2Id) {
+              t2.won += 1;
+              t2.points += 3;
+              t1.lost += 1;
+            }
+            return;
+          }
+
           t1.goalsFor += m.team1Score;
           t1.goalsAgainst += m.team2Score;
           t2.goalsFor += m.team2Score;
@@ -575,15 +695,33 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       });
 
+      if (isCricketTournament) {
+        Object.values(teamStats).forEach((st) => {
+          const runRateFor =
+            st.ballsFaced && st.ballsFaced > 0 ? ((st.runsScored || 0) / st.ballsFaced) * 6 : 0;
+          const runRateAgainst =
+            st.ballsBowled && st.ballsBowled > 0
+              ? ((st.runsConceded || 0) / st.ballsBowled) * 6
+              : 0;
+          st.netRunRate = Number((runRateFor - runRateAgainst).toFixed(3));
+        });
+      }
+
       return Object.values(teamStats).sort((a, b) => {
         if (b.points !== a.points) return b.points - a.points;
-        if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
-        if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+        if (isCricketTournament) {
+          const nrrDiff = (b.netRunRate || 0) - (a.netRunRate || 0);
+          if (Math.abs(nrrDiff) > 0.0001) return nrrDiff;
+          if (b.won !== a.won) return b.won - a.won;
+        } else {
+          if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+          if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+        }
         return a.teamName.localeCompare(b.teamName);
       });
     };
 
-    if (activeTournament.format === '4_teams') {
+    if (activeTournament.format === '4_teams' && groupList.length <= 1) {
       const tableKey = groupList.length === 1 ? groupList[0] : '৪ দলীয় পয়েন্ট টেবিল';
       result[tableKey] = computeStandingsForTeams(teams, tableKey);
     }
@@ -594,10 +732,14 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       result[group] = computeStandingsForTeams(groupTeams, group);
     });
 
-    return result;
-  }, [activeTournament.groups, activeTournament.format, teams, matches]);
+    if (Object.keys(result).length === 0 && teams.length > 0) {
+      result['মূল পয়েন্ট টেবিল'] = computeStandingsForTeams(teams, 'মূল পয়েন্ট টেবিল');
+    }
 
-  // Derive Top Scorers for Active Tournament
+    return result;
+  }, [activeTournament, teams, matches, useBengaliNumerals]);
+
+  // Derive Top Scorers (Football) for Active Tournament
   const topScorers = useMemo(() => {
     const scorerMap: Record<string, { playerName: string; teamName: string; teamColor: string; goals: number }> = {};
 
@@ -620,6 +762,82 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
 
     return Object.values(scorerMap).sort((a, b) => b.goals - a.goals);
+  }, [matches, teams]);
+
+  // Derive Top Cricket Batters & Bowlers for Active Tournament
+  const { topCricketBatters, topCricketBowlers } = useMemo(() => {
+    const batterMap: Record<string, CricketBatterStat> = {};
+    const bowlerMap: Record<string, CricketBowlerStat> = {};
+
+    matches.forEach((m) => {
+      const cd = m.cricketData;
+      if (!cd) return;
+      [cd.innings1, cd.innings2].forEach((inn) => {
+        if (!inn) return;
+        const batTeam = teams.find((t) => t.id === inn.battingTeamId);
+        const bowlTeam = teams.find((t) => t.id === inn.bowlingTeamId);
+
+        inn.battingCard.forEach((b) => {
+          const key = `${b.playerName}_${inn.battingTeamId}`;
+          if (!batterMap[key]) {
+            batterMap[key] = {
+              playerName: b.playerName,
+              teamName: batTeam?.name || 'অজানা দল',
+              teamColor: batTeam?.color || '#10b981',
+              innings: 0,
+              runs: 0,
+              balls: 0,
+              fours: 0,
+              sixes: 0,
+              highestScore: 0,
+              strikeRate: 0,
+            };
+          }
+          const st = batterMap[key];
+          if (b.balls > 0 || b.runs > 0 || b.isOut) st.innings += 1;
+          st.runs += b.runs;
+          st.balls += b.balls;
+          st.fours += b.fours;
+          st.sixes += b.sixes;
+          if (b.runs > st.highestScore) st.highestScore = b.runs;
+          st.strikeRate = st.balls > 0 ? Number(((st.runs / st.balls) * 100).toFixed(1)) : 0;
+        });
+
+        inn.bowlingCard.forEach((bw) => {
+          const key = `${bw.playerName}_${inn.bowlingTeamId}`;
+          if (!bowlerMap[key]) {
+            bowlerMap[key] = {
+              playerName: bw.playerName,
+              teamName: bowlTeam?.name || 'অজানা দল',
+              teamColor: bowlTeam?.color || '#3b82f6',
+              innings: 0,
+              ballsBowled: 0,
+              runsConceded: 0,
+              wickets: 0,
+              maidens: 0,
+              economy: 0,
+            };
+          }
+          const st = bowlerMap[key];
+          if (bw.ballsBowled > 0) st.innings += 1;
+          st.ballsBowled += bw.ballsBowled;
+          st.runsConceded += bw.runsConceded;
+          st.wickets += bw.wickets;
+          st.maidens += bw.maidens;
+          st.economy =
+            st.ballsBowled > 0 ? Number(((st.runsConceded / st.ballsBowled) * 6).toFixed(2)) : 0;
+        });
+      });
+    });
+
+    return {
+      topCricketBatters: Object.values(batterMap).sort(
+        (a, b) => b.runs - a.runs || b.strikeRate - a.strikeRate
+      ),
+      topCricketBowlers: Object.values(bowlerMap).sort(
+        (a, b) => b.wickets - a.wickets || a.economy - b.economy
+      ),
+    };
   }, [matches, teams]);
 
   // Derive Top Man of the Match Winners for Active Tournament
@@ -676,7 +894,6 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const deleteTournament = (id: string) => {
     if (tournaments.length <= 1) {
-      alert('সর্বশেষ টুর্নামেন্টটি মুছে ফেলা যাবে না!');
       return;
     }
     const remaining = tournaments.filter((t) => t.id !== id);
@@ -1105,6 +1322,153 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
+  // Cricket Match State Sync (recalculates scores & resultSummary automatically)
+  const updateCricketMatchData = (
+    matchId: string,
+    cricketData: CricketMatchData,
+    nextStatus?: MatchStatus
+  ) => {
+    const target = matches.find((m) => m.id === matchId);
+    if (!target) return;
+
+    const resolvedStatus = nextStatus ?? target.status;
+    const draftMatch: Match = {
+      ...target,
+      sportType: 'cricket',
+      status: resolvedStatus,
+      cricketData,
+    };
+    const outcome = deriveCricketMatchOutcome(draftMatch, teams, useBengaliNumerals);
+
+    updateMatch(matchId, {
+      sportType: 'cricket',
+      status: resolvedStatus,
+      currentHalf:
+        resolvedStatus === 'completed' || resolvedStatus === 'walkover' || resolvedStatus === 'abandoned'
+          ? 'finished'
+          : target.currentHalf,
+      team1Score: outcome.team1Score,
+      team2Score: outcome.team2Score,
+      cricketData: {
+        ...cricketData,
+        winnerTeamId: outcome.winnerTeamId,
+        resultSummary: outcome.resultSummary,
+      },
+    });
+  };
+
+  const setWalkoverWinner = (matchId: string, winnerTeamId: string) => {
+    const target = matches.find((m) => m.id === matchId);
+    if (!target) return;
+    const winnerName = teams.find((t) => t.id === winnerTeamId)?.name || 'বিজয়ী দল';
+    const isCricketMatch =
+      activeTournament.sportType === 'cricket' || target.sportType === 'cricket' || Boolean(target.cricketData);
+
+    if (isCricketMatch) {
+      const baseRules =
+        target.cricketData?.rules ||
+        activeTournament.cricketRules ||
+        getDefaultCricketRules('short_pitch');
+      const baseCd: CricketMatchData = target.cricketData || {
+        rules: baseRules,
+        currentInnings: 1,
+      };
+      updateMatch(matchId, {
+        sportType: 'cricket',
+        status: 'walkover',
+        currentHalf: 'finished',
+        isTimerRunning: false,
+        cricketData: {
+          ...baseCd,
+          walkoverWinnerTeamId: winnerTeamId,
+          winnerTeamId,
+          resultSummary: `${winnerName} ওয়াকওভারে জয়ী`,
+        },
+      });
+    } else {
+      updateMatch(matchId, {
+        status: 'walkover',
+        currentHalf: 'finished',
+        isTimerRunning: false,
+        team1Score: winnerTeamId === target.team1Id ? 3 : 0,
+        team2Score: winnerTeamId === target.team2Id ? 3 : 0,
+        cricketData: {
+          ...(target.cricketData || {
+            rules: getDefaultCricketRules('short_pitch'),
+            currentInnings: 1,
+          }),
+          walkoverWinnerTeamId: winnerTeamId,
+          winnerTeamId,
+          resultSummary: `${winnerName} ওয়াকওভারে জয়ী`,
+        },
+      });
+    }
+  };
+
+  const addQuickPlayer = (
+    teamId: string,
+    name: string,
+    position?: PlayerPosition
+  ): Player | null => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const team = teams.find((t) => t.id === teamId);
+    if (!team) return null;
+    const defaultPos: PlayerPosition =
+      position || (activeTournament.sportType === 'cricket' ? 'অলরাউন্ডার' : 'ফরওয়ার্ড');
+    return addPlayer(teamId, {
+      name: trimmed,
+      jerseyNumber: (team.players?.length || 0) + 1,
+      position: defaultPos,
+    });
+  };
+
+  const advanceKnockoutFixtures = (
+    round: string,
+    pairs: Array<{ team1Id: string; team2Id: string; group?: string; date?: string; time?: string }>
+  ): Match[] => {
+    const today = new Date().toISOString().split('T')[0];
+    const isCricketTournament = activeTournament.sportType === 'cricket';
+    const baseRules = activeTournament.cricketRules || getDefaultCricketRules('short_pitch');
+
+    const created: Match[] = pairs
+      .filter((p) => p.team1Id && p.team2Id && p.team1Id !== p.team2Id)
+      .map((p, idx) => ({
+        id: `match-${Date.now()}-${idx}`,
+        sportType: activeTournament.sportType || 'football',
+        team1Id: p.team1Id,
+        team2Id: p.team2Id,
+        team1Score: 0,
+        team2Score: 0,
+        round,
+        group: p.group || undefined,
+        date: p.date || today,
+        time: p.time || '15:30',
+        venue: activeTournament.defaultVenue || 'আখরকান্দা হাই স্কুল মাঠ',
+        status: 'upcoming',
+        currentHalf: '1st_half',
+        elapsedSeconds: 0,
+        isTimerRunning: false,
+        events: [],
+        hasPenaltyShootout: false,
+        team1PenaltyScore: 0,
+        team2PenaltyScore: 0,
+        cricketData: isCricketTournament
+          ? {
+              rules: { ...baseRules },
+              currentInnings: 1,
+            }
+          : undefined,
+      }));
+
+    if (created.length > 0) {
+      updateActiveTournamentSettings({
+        matches: [...created, ...matches],
+      });
+    }
+    return created;
+  };
+
   // Committee & Directory Management
   const addCommitteeMember = (data: Omit<CommitteeMember, 'id'>): CommitteeMember => {
     const newMember: CommitteeMember = {
@@ -1219,6 +1583,8 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         standingsByGroup,
         topScorers,
         topMoMs,
+        topCricketBatters,
+        topCricketBowlers,
         committeeMembers,
         addCommitteeMember,
         updateCommitteeMember,
@@ -1262,6 +1628,10 @@ export const TournamentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         addMatchCommentary,
         removeMatchCommentary,
         updateMatchLiveStream,
+        updateCricketMatchData,
+        setWalkoverWinner,
+        addQuickPlayer,
+        advanceKnockoutFixtures,
         exportBackupJson,
         importBackupJson,
         resetAllData,

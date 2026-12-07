@@ -16,6 +16,7 @@ import {
   Volume2,
   Radio,
   ListOrdered,
+  Download,
 } from 'lucide-react';
 import { useTournament } from '../context/TournamentContext';
 import {
@@ -25,13 +26,18 @@ import {
   generateMatchShareSummary,
   getMatchHalfLabel,
   getMatchStatusLabel,
+  isMatchConcludedStatus,
+  isMatchLiveStatus,
   shareMatchSummary,
   toBengaliNumber,
 } from '../utils/bengali';
 import { MatchReportModal } from './MatchReportModal';
 import { LineupModal } from './LineupModal';
 import { LiveStreamPlayer } from './LiveStreamPlayer';
+import { CricketLiveView } from './CricketLiveView';
 import { soundEffects } from '../utils/audio';
+import { downloadMatchScorecardImage } from '../utils/scorecardImage';
+import { ballsToOversString } from '../utils/cricket';
 
 interface LiveMatchViewProps {
   onOpenLiveController?: (matchId: string) => void;
@@ -80,15 +86,34 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
   const num = (v: number | string) =>
     useBengaliNumerals ? toBengaliNumber(v) : String(v);
 
-  const liveMatches = matches.filter((m) => m.status === 'live');
+  const liveMatches = matches.filter((m) => isMatchLiveStatus(m.status));
   const recentCompleted = matches
-    .filter((m) => m.status === 'completed')
+    .filter((m) => isMatchConcludedStatus(m.status))
     .slice(0, 3);
   const nextUpcoming = matches.find((m) => m.status === 'upcoming');
 
   const match = activeLiveMatch;
   const team1 = match ? getTeam(match.team1Id) : null;
   const team2 = match ? getTeam(match.team2Id) : null;
+  const isCricketMatch =
+    Boolean(match) &&
+    ((match?.sportType || activeTournament.sportType) === 'cricket' || Boolean(match?.cricketData));
+
+  const handleDownloadFootballPng = async () => {
+    if (!match) return;
+    const mode = await downloadMatchScorecardImage(
+      match,
+      team1 || undefined,
+      team2 || undefined,
+      activeTournament.name,
+      orgSettings.orgName,
+      useBengaliNumerals
+    );
+    setShareToast(
+      mode === 'shared' ? 'স্কোরকার্ড ইমেজ শেয়ার হয়েছে!' : 'স্কোরকার্ড PNG ইমেজ ডাউনলোড হয়েছে!'
+    );
+    setTimeout(() => setShareToast(null), 3000);
+  };
 
   // Handle Share
   const handleShareMatch = async (targetMatch = match) => {
@@ -155,6 +180,18 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
         </div>
       )}
 
+      {match && isCricketMatch ? (
+        <CricketLiveView
+          match={match}
+          team1={team1}
+          team2={team2}
+          onShareMatch={handleShareMatch}
+          onOpenReport={() => setShowReportModal(true)}
+          onOpenLineup={() => setShowLineupModal(true)}
+          onOpenLiveController={onOpenLiveController}
+        />
+      ) : (
+      <>
       {/* Main Live Score Card */}
       {match ? (
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#0a271f] via-[#061e18] to-[#041510] border border-emerald-800/50 shadow-xl stadium-card-glow">
@@ -216,6 +253,16 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">রিপোর্ট</span>
+              </button>
+
+              {/* Download Scorecard PNG */}
+              <button
+                onClick={handleDownloadFootballPng}
+                className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition active:scale-95"
+                title="স্কোরকার্ড PNG ইমেজ ডাউনলোড"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">PNG</span>
               </button>
 
               {/* One-Click Share Button */}
@@ -592,6 +639,9 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
         </div>
       )}
 
+      </>
+      )}
+
       {/* Next Upcoming Match Preview */}
       {nextUpcoming && (
         <div className="rounded-2xl bg-[#061c16] border border-emerald-900/40 p-4">
@@ -636,7 +686,7 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
               <span>{nextUpcoming.venue}</span>
             </span>
             {nextUpcoming.referee && (
-              <span>রেফারি: {nextUpcoming.referee}</span>
+              <span>{nextUpcoming.referee}</span>
             )}
           </div>
         </div>
@@ -652,10 +702,17 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
             {recentCompleted.map((m) => {
               const t1 = getTeam(m.team1Id);
               const t2 = getTeam(m.team2Id);
+              const isCr = (m.sportType || activeTournament.sportType) === 'cricket' || Boolean(m.cricketData);
+              const inn1 = m.cricketData?.innings1;
+              const inn2 = m.cricketData?.innings2;
+              const t1Inn = inn1?.battingTeamId === m.team1Id ? inn1 : inn2?.battingTeamId === m.team1Id ? inn2 : undefined;
+              const t2Inn = inn1?.battingTeamId === m.team2Id ? inn1 : inn2?.battingTeamId === m.team2Id ? inn2 : undefined;
+
               return (
                 <div
                   key={m.id}
-                  className="p-3 rounded-xl bg-[#071914] border border-emerald-900/30 flex items-center justify-between text-xs hover:border-emerald-800/60 transition"
+                  onClick={() => setActiveLiveMatchId(m.id)}
+                  className="p-3 rounded-xl bg-[#071914] border border-emerald-900/30 flex items-center justify-between text-xs hover:border-emerald-800/60 transition cursor-pointer"
                 >
                   <div className="flex items-center gap-2 flex-1 truncate">
                     <span
@@ -667,13 +724,26 @@ export const LiveMatchView: React.FC<LiveMatchViewProps> = ({ onOpenLiveControll
                     </span>
                   </div>
 
-                  <div className="flex flex-col items-center shrink-0 mx-2">
-                    <div className="px-2.5 py-0.5 rounded-md bg-slate-900 font-display font-bold text-amber-400 text-sm tracking-wider border border-slate-800">
-                      {num(m.team1Score)} - {num(m.team2Score)}
-                    </div>
+                  <div className="flex flex-col items-center shrink-0 mx-2 tabular-nums">
+                    {isCr && (t1Inn || t2Inn) ? (
+                      <div className="px-2.5 py-0.5 rounded-md bg-slate-900 font-display font-bold text-amber-400 text-xs border border-slate-800">
+                        {t1Inn ? `${num(t1Inn.totalRuns)}/${num(t1Inn.wickets)} (${num(ballsToOversString(t1Inn.legalBalls))})` : '০/০'}
+                        {' · '}
+                        {t2Inn ? `${num(t2Inn.totalRuns)}/${num(t2Inn.wickets)} (${num(ballsToOversString(t2Inn.legalBalls))})` : '০/০'}
+                      </div>
+                    ) : (
+                      <div className="px-2.5 py-0.5 rounded-md bg-slate-900 font-display font-bold text-amber-400 text-sm tracking-wider border border-slate-800">
+                        {num(m.team1Score)} - {num(m.team2Score)}
+                      </div>
+                    )}
                     {m.hasPenaltyShootout && (
                       <span className="text-[10px] text-amber-300 font-bold mt-0.5">
                         পেনাল্টি: {num(m.team1PenaltyScore ?? 0)}-{num(m.team2PenaltyScore ?? 0)}
+                      </span>
+                    )}
+                    {isCr && m.cricketData?.resultSummary && (
+                      <span className="text-[10px] text-emerald-300 mt-0.5">
+                        {m.cricketData.resultSummary}
                       </span>
                     )}
                   </div>

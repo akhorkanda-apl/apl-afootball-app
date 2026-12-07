@@ -11,6 +11,7 @@ import { useTournament } from '../context/TournamentContext';
 import { AplLogo } from './AplLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getTournamentFormatLabel } from '../utils/bengali';
+import { getCricketPitchLabel } from '../utils/cricket';
 
 interface HeaderProps {
   onOpenAdmin: () => void;
@@ -48,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdmin, isOnline }) => {
               <span>{orgSettings.orgName}</span>
             </h1>
             <p className="text-[10px] sm:text-[11px] text-emerald-400 font-semibold truncate leading-none mt-0.5">
-              অফিসিয়াল স্পোর্টস ও টুর্নামেন্ট হাব
+              আখরকান্দা দক্ষিণ পাড়া — আফসায়াল স্পোর্টস ও টুর্নামেন্ট হাব
             </p>
           </div>
         </div>
@@ -106,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdmin, isOnline }) => {
             >
               {tournaments.map((t) => (
                 <option key={t.id} value={t.id} className="bg-slate-900 text-white py-1">
-                  🏆 {t.name} ({getTournamentFormatLabel(t.format)})
+                  {t.sportType === 'cricket' ? '🏏' : '⚽'} {t.name} ({getTournamentFormatLabel(t.format)})
                 </option>
               ))}
             </select>
@@ -115,12 +116,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdmin, isOnline }) => {
         </div>
 
         <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] text-slate-400">
-          <span className="text-emerald-400 font-medium truncate max-w-[200px]">
+          <span className="text-emerald-400 font-medium truncate max-w-[180px]">
             {activeTournament.defaultVenue}
           </span>
           <span>·</span>
           <span className="text-amber-400 font-semibold">
-            {getTournamentFormatLabel(activeTournament.format)}
+            {activeTournament.sportType === 'cricket'
+              ? getCricketPitchLabel(activeTournament.cricketRules?.pitchType)
+              : 'ফুটবল'}{' '}
+            · {getTournamentFormatLabel(activeTournament.format)}
           </span>
         </div>
       </div>

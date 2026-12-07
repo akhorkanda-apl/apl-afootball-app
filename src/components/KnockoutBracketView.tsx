@@ -1,7 +1,7 @@
 import React from 'react';
-import { Trophy, ChevronRight, Award } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { Match, Team } from '../types/tournament';
-import { toBengaliNumber } from '../utils/bengali';
+import { isMatchConcludedStatus, isMatchLiveStatus, toBengaliNumber } from '../utils/bengali';
 
 interface KnockoutBracketViewProps {
   matches: Match[];
@@ -15,37 +15,51 @@ export const KnockoutBracketView: React.FC<KnockoutBracketViewProps> = ({
   useBengaliNumerals = true,
 }) => {
   const num = (v: number | string) => (useBengaliNumerals ? toBengaliNumber(v) : String(v));
-  const getTeam = (id: string) => teams.find((t) => t.id === id);
+  const getTeam = (id?: string) => teams.find((t) => t.id === id);
 
-  const quarterMatches = matches.filter((m) => m.round.includes('কোয়ার্টার') || m.round.includes('কোয়ার্টার'));
+  const round16Matches = matches.filter((m) => m.round.includes('১৬') || m.round.includes('16'));
+  const quarterMatches = matches.filter(
+    (m) => m.round.includes('কোয়ার্টার') || m.round.includes('কোয়ার্টার')
+  );
   const semiMatches = matches.filter((m) => m.round.includes('সেমিফাইনাল'));
-  const finalMatches = matches.filter((m) => m.round.includes('ফাইনাল') && !m.round.includes('সেমি') && !m.round.includes('কোয়ার্টার'));
+  const finalMatches = matches.filter(
+    (m) =>
+      m.round.includes('ফাইনাল') &&
+      !m.round.includes('সেমি') &&
+      !m.round.includes('কোয়ার্টার') &&
+      !m.round.includes('কোয়ার্টার')
+  );
+
+  const getMatchWinnerId = (m: Match): string | undefined => {
+    if (!isMatchConcludedStatus(m.status)) return undefined;
+    if (m.cricketData?.walkoverWinnerTeamId) return m.cricketData.walkoverWinnerTeamId;
+    if (m.cricketData?.winnerTeamId) return m.cricketData.winnerTeamId;
+    if (m.team1Score > m.team2Score) return m.team1Id;
+    if (m.team2Score > m.team1Score) return m.team2Id;
+    if (m.hasPenaltyShootout) {
+      if ((m.team1PenaltyScore || 0) > (m.team2PenaltyScore || 0)) return m.team1Id;
+      if ((m.team2PenaltyScore || 0) > (m.team1PenaltyScore || 0)) return m.team2Id;
+    }
+    return undefined;
+  };
 
   const finalMatch = finalMatches[0];
-  const championTeam =
-    finalMatch && finalMatch.status === 'completed'
-      ? finalMatch.team1Score > finalMatch.team2Score
-        ? getTeam(finalMatch.team1Id)
-        : finalMatch.team2Score > finalMatch.team1Score
-        ? getTeam(finalMatch.team2Id)
-        : (finalMatch.team1PenaltyScore || 0) > (finalMatch.team2PenaltyScore || 0)
-        ? getTeam(finalMatch.team1Id)
-        : getTeam(finalMatch.team2Id)
-      : null;
+  const championTeam = finalMatch ? getTeam(getMatchWinnerId(finalMatch)) : undefined;
 
   const renderMatchNode = (m: Match) => {
     const t1 = getTeam(m.team1Id);
     const t2 = getTeam(m.team2Id);
-    const isCompleted = m.status === 'completed';
+    const isConcluded = isMatchConcludedStatus(m.status);
+    const isLive = isMatchLiveStatus(m.status);
+    const winnerId = getMatchWinnerId(m);
+    const isCr = m.sportType === 'cricket' || Boolean(m.cricketData);
 
-    const t1Won =
-      isCompleted &&
-      (m.team1Score > m.team2Score ||
-        (m.team1Score === m.team2Score && (m.team1PenaltyScore || 0) > (m.team2PenaltyScore || 0)));
-    const t2Won =
-      isCompleted &&
-      (m.team2Score > m.team1Score ||
-        (m.team1Score === m.team2Score && (m.team2PenaltyScore || 0) > (m.team1PenaltyScore || 0)));
+    const inn1 = m.cricketData?.innings1;
+    const inn2 = m.cricketData?.innings2;
+    const t1Inn =
+      inn1?.battingTeamId === m.team1Id ? inn1 : inn2?.battingTeamId === m.team1Id ? inn2 : undefined;
+    const t2Inn =
+      inn1?.battingTeamId === m.team2Id ? inn1 : inn2?.battingTeamId === m.team2Id ? inn2 : undefined;
 
     return (
       <div
@@ -60,42 +74,49 @@ export const KnockoutBracketView: React.FC<KnockoutBracketViewProps> = ({
         {/* Team 1 */}
         <div
           className={`flex items-center justify-between p-1.5 rounded-lg ${
-            t1Won ? 'bg-emerald-950/80 font-bold text-white' : 'text-slate-300'
+            winnerId === m.team1Id ? 'bg-emerald-950/80 font-bold text-white' : 'text-slate-300'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: t1?.color }}
-            />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: t1?.color }} />
             <span className="truncate text-xs">{t1?.shortName || t1?.name || 'দল ১'}</span>
           </div>
-          <span className="font-display font-bold text-amber-400 text-xs shrink-0 ml-1">
-            {isCompleted || m.status === 'live' ? num(m.team1Score) : '-'}
+          <span className="font-display font-bold text-amber-400 text-xs shrink-0 ml-1 tabular-nums">
+            {isConcluded || isLive
+              ? isCr && t1Inn
+                ? `${num(t1Inn.totalRuns)}/${num(t1Inn.wickets)}`
+                : num(m.team1Score)
+              : '-'}
           </span>
         </div>
 
         {/* Team 2 */}
         <div
           className={`flex items-center justify-between p-1.5 rounded-lg ${
-            t2Won ? 'bg-emerald-950/80 font-bold text-white' : 'text-slate-300'
+            winnerId === m.team2Id ? 'bg-emerald-950/80 font-bold text-white' : 'text-slate-300'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: t2?.color }}
-            />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: t2?.color }} />
             <span className="truncate text-xs">{t2?.shortName || t2?.name || 'দল ২'}</span>
           </div>
-          <span className="font-display font-bold text-amber-400 text-xs shrink-0 ml-1">
-            {isCompleted || m.status === 'live' ? num(m.team2Score) : '-'}
+          <span className="font-display font-bold text-amber-400 text-xs shrink-0 ml-1 tabular-nums">
+            {isConcluded || isLive
+              ? isCr && t2Inn
+                ? `${num(t2Inn.totalRuns)}/${num(t2Inn.wickets)}`
+                : num(m.team2Score)
+              : '-'}
           </span>
         </div>
 
         {m.hasPenaltyShootout && (
           <div className="text-[10px] text-center text-amber-300 font-bold bg-amber-950/60 py-0.5 rounded">
             পেনাল্টি: {num(m.team1PenaltyScore ?? 0)}-{num(m.team2PenaltyScore ?? 0)}
+          </div>
+        )}
+        {isCr && m.cricketData?.resultSummary && isConcluded && (
+          <div className="text-[10px] text-center text-emerald-300 font-semibold truncate">
+            {m.cricketData.resultSummary}
           </div>
         )}
       </div>
@@ -109,11 +130,23 @@ export const KnockoutBracketView: React.FC<KnockoutBracketViewProps> = ({
           <Trophy className="w-5 h-5 text-amber-400" />
           <h3 className="text-sm font-bold text-white">নকআউট টুর্নামেন্ট বন্ধনী (ট্রি ভিউ)</h3>
         </div>
-        <span className="text-xs text-emerald-400 font-medium">কোয়ার্টার ➔ সেমিফাইনাল ➔ ফাইনাল</span>
+        <span className="text-xs text-emerald-400 font-medium">
+          {round16Matches.length > 0 ? 'রাউন্ড অফ ১৬ ➔ ' : ''}কোয়ার্টার ➔ সেমিফাইনাল ➔ ফাইনাল
+        </span>
       </div>
 
       <div className="flex items-center justify-start gap-6 min-w-[620px] py-2">
-        {/* Quarter Finals (if any) */}
+        {/* Round of 16 */}
+        {round16Matches.length > 0 && (
+          <div className="space-y-4">
+            <h4 className="text-xs font-bold text-amber-400 text-center uppercase tracking-wide">
+              রাউন্ড অফ ১৬
+            </h4>
+            <div className="space-y-3">{round16Matches.map(renderMatchNode)}</div>
+          </div>
+        )}
+
+        {/* Quarter Finals */}
         {quarterMatches.length > 0 && (
           <div className="space-y-4">
             <h4 className="text-xs font-bold text-amber-400 text-center uppercase tracking-wide">
@@ -153,16 +186,13 @@ export const KnockoutBracketView: React.FC<KnockoutBracketViewProps> = ({
               </div>
             )}
 
-            {/* Champion Badge */}
             {championTeam && (
               <div className="mt-4 p-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-center shadow-lg w-52 gold-badge-glow">
                 <span className="text-2xl block">🏆</span>
                 <span className="text-[10px] uppercase font-bold tracking-widest block mt-0.5">
                   চ্যাম্পিয়ন দল ২০২৬
                 </span>
-                <span className="text-sm font-extrabold block truncate">
-                  {championTeam.name}
-                </span>
+                <span className="text-sm font-extrabold block truncate">{championTeam.name}</span>
               </div>
             )}
           </div>

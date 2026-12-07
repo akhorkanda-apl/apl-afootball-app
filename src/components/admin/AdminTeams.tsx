@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Edit3, ChevronDown, ChevronUp, X, Check, Shield, UserCheck, Phone } from 'lucide-react';
 import { useTournament } from '../../context/TournamentContext';
 import { Player, PlayerPosition, Team } from '../../types/tournament';
+import { getPlayerPositionOptions } from '../../utils/bengali';
 
 export const AdminTeams: React.FC = () => {
   const {
@@ -39,9 +40,10 @@ export const AdminTeams: React.FC = () => {
   const [showPlayerModal, setShowPlayerModal] = useState(false);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [targetTeamIdForPlayer, setTargetTeamIdForPlayer] = useState<string>('');
+  const positionOptions = getPlayerPositionOptions(activeTournament.sportType);
   const [playerName, setPlayerName] = useState('');
   const [playerJersey, setPlayerJersey] = useState<number>(10);
-  const [playerPosition, setPlayerPosition] = useState<PlayerPosition>('ফরওয়ার্ড');
+  const [playerPosition, setPlayerPosition] = useState<PlayerPosition>(positionOptions[0]);
 
   // Groups actions
   const handleAddGroup = (e: React.FormEvent) => {
@@ -138,7 +140,7 @@ export const AdminTeams: React.FC = () => {
       setEditingPlayerId(null);
       setPlayerName('');
       setPlayerJersey(Math.floor(Math.random() * 20) + 1);
-      setPlayerPosition('ফরওয়ার্ড');
+      setPlayerPosition(positionOptions[0]);
     }
     setShowPlayerModal(true);
   };
@@ -601,10 +603,11 @@ export const AdminTeams: React.FC = () => {
                     onChange={(e) => setPlayerPosition(e.target.value as PlayerPosition)}
                     className="w-full min-h-[44px] bg-slate-800 border border-slate-700 rounded-xl px-2.5 text-xs text-white"
                   >
-                    <option value="ফরওয়ার্ড">ফরওয়ার্ড</option>
-                    <option value="মিডফিল্ডার">মিডফিল্ডার</option>
-                    <option value="ডিফেন্ডার">ডিফেন্ডার</option>
-                    <option value="গোলকিপার">গোলকিপার</option>
+                    {positionOptions.map((pos) => (
+                      <option key={pos} value={pos}>
+                        {pos}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

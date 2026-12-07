@@ -14,6 +14,7 @@ import { CommitteeView } from './components/CommitteeView';
 import { NoticeView } from './components/NoticeView';
 import { AdminModal } from './components/admin/AdminModal';
 import { AplLogo } from './components/AplLogo';
+import { isMatchLiveStatus } from './utils/bengali';
 
 function MainTournamentApp() {
   const { matches, orgSettings, setActiveLiveMatchId } = useTournament();
@@ -54,7 +55,7 @@ function MainTournamentApp() {
     };
   }, []);
 
-  const hasLiveMatch = matches.some((m) => m.status === 'live');
+  const hasLiveMatch = matches.some((m) => isMatchLiveStatus(m.status));
 
   const handleOpenLiveController = (matchId: string) => {
     setSelectedMatchForAdminLive(matchId);
@@ -74,7 +75,7 @@ function MainTournamentApp() {
             {orgSettings.orgName}
           </h1>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            অফিসিয়াল ফুটবল টুর্নামেন্ট ও লাইভ স্কোর হাব
+            আফসায়াল স্পোর্টস ও টুর্নামেন্ট হাব — ফুটবল ও ক্রিকেট
           </p>
         </div>
       )}

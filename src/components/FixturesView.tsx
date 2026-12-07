@@ -17,9 +17,12 @@ import {
   formatBengaliTime,
   generateMatchShareSummary,
   getMatchStatusLabel,
+  isMatchConcludedStatus,
+  isMatchLiveStatus,
   shareMatchSummary,
   toBengaliNumber,
 } from '../utils/bengali';
+import { ballsToOversString } from '../utils/cricket';
 import { KnockoutBracketView } from './KnockoutBracketView';
 
 interface FixturesViewProps {
@@ -41,24 +44,26 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
   const filterOptions = [
     { id: 'all', label: 'সকল ম্যাচ' },
     ...activeTournament.groups.map((g) => ({ id: g, label: g })),
-    { id: 'পয়েন্ট পর্ব', label: 'পয়েন্ট / লিগ পর্ব' },
-    { id: 'কোয়ার্টার ফাইনাল', label: 'কোয়ার্টার ফাইনাল' },
+    { id: 'লিগ পর্ব', label: 'লিগ পর্ব' },
+    { id: 'রাউন্ড অফ ১৬', label: 'রাউন্ড অফ ১৬' },
+    { id: 'কোয়ার্টার ফাইনাল', label: 'কোয়ার্টার ফাইনাল' },
     { id: 'সেমিফাইনাল', label: 'সেমিফাইনাল' },
     { id: 'ফাইনাল', label: 'ফাইনাল' },
     { id: 'প্রীতি ম্যাচ', label: 'প্রীতি ম্যাচ' },
   ];
 
   const filteredMatches = matches.filter((m) => {
-    // Round or Group filter
     if (selectedFilter !== 'all') {
       const matchInGroup = m.group === selectedFilter;
       const matchInRound = m.round === selectedFilter;
-      if (!matchInGroup && !matchInRound) return false;
+      const matchNormalizedQuarter =
+        selectedFilter.includes('কোয়ার্টার') &&
+        (m.round.includes('কোয়ার্টার') || m.round.includes('কোয়ার্টার'));
+      if (!matchInGroup && !matchInRound && !matchNormalizedQuarter) return false;
     }
-    // Status filter
-    if (statusFilter !== 'all' && m.status !== statusFilter) {
-      return false;
-    }
+    if (statusFilter === 'live') return isMatchLiveStatus(m.status);
+    if (statusFilter === 'completed') return isMatchConcludedStatus(m.status);
+    if (statusFilter === 'upcoming') return m.status === 'upcoming' || m.status === 'postponed';
     return true;
   });
 
@@ -198,13 +203,29 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
           filteredMatches.map((m) => {
             const team1 = getTeam(m.team1Id);
             const team2 = getTeam(m.team2Id);
+            const isCr =
+              (m.sportType || activeTournament.sportType) === 'cricket' || Boolean(m.cricketData);
+            const inn1 = m.cricketData?.innings1;
+            const inn2 = m.cricketData?.innings2;
+            const t1Inn =
+              inn1?.battingTeamId === m.team1Id
+                ? inn1
+                : inn2?.battingTeamId === m.team1Id
+                ? inn2
+                : undefined;
+            const t2Inn =
+              inn1?.battingTeamId === m.team2Id
+                ? inn1
+                : inn2?.battingTeamId === m.team2Id
+                ? inn2
+                : undefined;
 
             return (
               <div
                 key={m.id}
                 onClick={() => onSelectLiveMatch && onSelectLiveMatch(m.id)}
                 className={`rounded-2xl bg-gradient-to-b from-[#08221b] to-[#051813] border p-4 transition shadow-md cursor-pointer ${
-                  m.status === 'live'
+                  isMatchLiveStatus(m.status)
                     ? 'border-red-500/50 hover:border-red-400 shadow-red-950/20'
                     : 'border-emerald-900/60 hover:border-emerald-700/60'
                 }`}
@@ -212,6 +233,7 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                 {/* Header: Round, Status & Share Button */}
                 <div className="flex items-center justify-between pb-2.5 border-b border-emerald-900/40 text-xs">
                   <div className="flex items-center gap-2 truncate">
+                    <span>{isCr ? '🏏' : '⚽'}</span>
                     <span className="font-bold text-amber-400 truncate">{m.round}</span>
                     {m.group && (
                       <>
@@ -222,15 +244,15 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {m.status === 'live' ? (
+                    {isMatchLiveStatus(m.status) ? (
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-950 text-red-400 font-bold text-[11px] border border-red-500/40">
                         <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                        লাইভ
+                        {getMatchStatusLabel(m.status)}
                       </span>
-                    ) : m.status === 'completed' ? (
+                    ) : isMatchConcludedStatus(m.status) ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-slate-300 font-medium text-[11px]">
                         <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                        সমাপ্ত
+                        {getMatchStatusLabel(m.status)}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 font-medium text-[11px]">
@@ -266,11 +288,22 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                   </div>
 
                   {/* Score or VS in Center */}
-                  <div className="col-span-1 text-center">
-                    {m.status === 'upcoming' ? (
+                  <div className="col-span-1 text-center tabular-nums">
+                    {m.status === 'upcoming' || m.status === 'postponed' ? (
                       <span className="px-2 py-1 rounded bg-emerald-950/80 text-emerald-400 font-bold text-xs">
                         বনাম
                       </span>
+                    ) : isCr && (t1Inn || t2Inn) ? (
+                      <div className="flex flex-col items-center">
+                        <div className="font-display font-black text-xs sm:text-sm text-amber-400 whitespace-nowrap">
+                          {t1Inn ? `${num(t1Inn.totalRuns)}/${num(t1Inn.wickets)}` : '০/০'} -{' '}
+                          {t2Inn ? `${num(t2Inn.totalRuns)}/${num(t2Inn.wickets)}` : '০/০'}
+                        </div>
+                        <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                          ({t1Inn ? num(ballsToOversString(t1Inn.legalBalls)) : '০'} vs{' '}
+                          {t2Inn ? num(ballsToOversString(t2Inn.legalBalls)) : '০'})
+                        </span>
+                      </div>
                     ) : (
                       <div className="flex flex-col items-center">
                         <div className="font-display font-black text-lg sm:text-xl text-amber-400">
@@ -298,6 +331,12 @@ export const FixturesView: React.FC<FixturesViewProps> = ({ onSelectLiveMatch })
                     </div>
                   </div>
                 </div>
+
+                {isCr && m.cricketData?.resultSummary && (
+                  <div className="pb-2 text-center text-[11px] font-bold text-amber-300">
+                    {m.cricketData.resultSummary}
+                  </div>
+                )}
 
                 {/* Compact Goal Scorers & Cards Summary */}
                 {(() => {

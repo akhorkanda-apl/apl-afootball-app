@@ -15,8 +15,8 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'আখরকান্দা দক্ষিণ পাড়া প্রিমিয়ার লিগ - APL',
-          short_name: 'APL Football',
-          description: 'আখরকান্দা দক্ষিণ পাড়া প্রিমিয়ার লিগ - APL ফুটবল টুর্নামেন্টের লাইভ স্কোর, ফিক্সচার, পয়েন্ট টেবিল ও অ্যাডমিন প্যানেল।',
+          short_name: 'APL Sports',
+          description: 'আখরকান্দা দক্ষিণ পাড়া প্রিমিয়ার লিগ - APL ফুটবল ও ক্রিকেট (শর্টপিচ/ফুল পিচ) টুর্নামেন্টের লাইভ স্কোর, ফিক্সচার, পয়েন্ট টেবিল ও অ্যাডমিন প্যানেল।',
           theme_color: '#047857',
           background_color: '#061712',
           display: 'standalone',
@@ -45,6 +45,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
           enabled: true,

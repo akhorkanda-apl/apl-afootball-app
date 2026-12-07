@@ -2,7 +2,17 @@
  * Bengali Language, Formatting, and Social Share Utilities
  */
 
-import { Match, MatchHalf, MatchStatus, Team, TournamentFormat } from '../types/tournament';
+import {
+  Match,
+  MatchHalf,
+  MatchStatus,
+  PlayerPosition,
+  SportType,
+  Team,
+  TournamentFormat,
+  TournamentStructure,
+} from '../types/tournament';
+import { generateCricketShareSummary } from './cricket';
 
 const bengaliDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -24,13 +34,31 @@ export function getMatchStatusLabel(status: MatchStatus): string {
   switch (status) {
     case 'live':
       return 'লাইভ';
+    case 'innings_break':
+      return 'ইনিংস বিরতি';
+    case 'super_over':
+      return 'সুপার ওভার';
     case 'upcoming':
       return 'আসন্ন';
     case 'completed':
       return 'সমাপ্ত';
+    case 'walkover':
+      return 'ওয়াকওভার';
+    case 'postponed':
+      return 'স্থগিত';
+    case 'abandoned':
+      return 'পরিত্যক্ত';
     default:
       return '';
   }
+}
+
+export function isMatchLiveStatus(status: MatchStatus): boolean {
+  return status === 'live' || status === 'innings_break' || status === 'super_over';
+}
+
+export function isMatchConcludedStatus(status: MatchStatus): boolean {
+  return status === 'completed' || status === 'walkover' || status === 'abandoned';
 }
 
 export function getMatchHalfLabel(half: MatchHalf): string {
@@ -55,7 +83,7 @@ export function getTournamentFormatLabel(format: TournamentFormat): string {
     case 'friendly':
       return 'প্রীতি ম্যাচ / ফ্রেন্ডলি সিরিজ';
     case '4_teams':
-      return '৪ দলীয় পয়েন্ট লিগ';
+      return '৪ দলীয় টুর্নামেন্ট';
     case '6_teams':
       return '৬ দলীয় টুর্নামেন্ট';
     case '8_teams':
@@ -65,8 +93,32 @@ export function getTournamentFormatLabel(format: TournamentFormat): string {
     case 'custom_group_knockout':
       return 'কাস্টম গ্রুপ ও নকআউট';
     default:
-      return 'ফুটবল টুর্নামেন্ট';
+      return 'স্পোর্টস টুর্নামেন্ট';
   }
+}
+
+export function getTournamentStructureLabel(structure?: TournamentStructure): string {
+  switch (structure) {
+    case 'friendly':
+      return 'একক প্রীতি ম্যাচ';
+    case 'knockout':
+      return 'সরাসরি নকআউট';
+    case 'league_final':
+      return 'লিগ + ফাইনাল';
+    case 'group_knockout':
+      return 'গ্রুপ পর্ব + নকআউট';
+    case 'round_robin':
+      return 'রাউন্ড-রবিন লিগ';
+    default:
+      return 'গ্রুপ ও নকআউট';
+  }
+}
+
+export function getPlayerPositionOptions(sportType?: SportType): PlayerPosition[] {
+  if (sportType === 'cricket') {
+    return ['ব্যাটার', 'বোলার', 'অলরাউন্ডার', 'উইকেটকিপার'];
+  }
+  return ['ফরওয়ার্ড', 'মিডফিল্ডার', 'ডিফেন্ডার', 'গোলকিপার'];
 }
 
 export function formatBengaliDate(dateStr: string): string {
@@ -132,6 +184,9 @@ export function generateMatchShareSummary(
   tournamentName = '',
   useBengali = true
 ): string {
+  if (match.sportType === 'cricket' || match.cricketData) {
+    return generateCricketShareSummary(match, team1, team2, orgName, tournamentName, useBengali);
+  }
   const num = (v: number | string) => (useBengali ? toBengaliNumber(v) : String(v));
   const t1Name = team1?.name || 'দল ১';
   const t2Name = team2?.name || 'দল ২';

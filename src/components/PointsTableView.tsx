@@ -7,6 +7,7 @@ import { toBengaliNumber } from '../utils/bengali';
 export const PointsTableView: React.FC = () => {
   const { standingsByGroup, activeTournament, teams, matches, useBengaliNumerals } = useTournament();
 
+  const isCricketTournament = activeTournament.sportType === 'cricket';
   const isFourTeamPointsLeague = activeTournament.format === '4_teams';
   const tableTabs = Object.keys(standingsByGroup);
   const [selectedGroup, setSelectedGroup] = useState<string>(tableTabs[0] || 'গ্রুপ ক');
@@ -138,25 +139,38 @@ export const PointsTableView: React.FC = () => {
                   <th className="py-2.5 px-3 font-semibold">দল</th>
                   <th className="py-2.5 px-2 font-semibold text-center" title="ম্যাচ খেলেছে">ম্যা</th>
                   <th className="py-2.5 px-2 font-semibold text-center text-emerald-400" title="জয়">জ</th>
-                  <th className="py-2.5 px-2 font-semibold text-center text-amber-400" title="ড্র">ড্র</th>
-                  <th className="py-2.5 px-2 font-semibold text-center text-red-400" title="হার">হা</th>
-                  <th className="py-2.5 px-2 font-semibold text-center" title="পক্ষে গোল">গো+</th>
-                  <th className="py-2.5 px-2 font-semibold text-center" title="বিপক্ষে গোল">গো-</th>
-                  <th className="py-2.5 px-2 font-semibold text-center font-bold" title="গোল ব্যবধান">ব্যব</th>
-                  <th className="py-2.5 px-3 font-bold text-center text-amber-400" title="মোট পয়েন্ট">পয়েন্ট</th>
+                  {isCricketTournament ? (
+                    <>
+                      <th className="py-2.5 px-2 font-semibold text-center text-red-400" title="হার">হা</th>
+                      <th className="py-2.5 px-2 font-semibold text-center text-amber-400" title="টাই / পরিত্যক্ত">টাই/পরি</th>
+                      <th className="py-2.5 px-2 font-semibold text-center font-bold" title="নেট রান রেট">NRR</th>
+                      <th className="py-2.5 px-3 font-bold text-center text-amber-400" title="মোট পয়েন্ট">পয়েন্ট</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="py-2.5 px-2 font-semibold text-center text-amber-400" title="ড্র">ড্র</th>
+                      <th className="py-2.5 px-2 font-semibold text-center text-red-400" title="হার">হা</th>
+                      <th className="py-2.5 px-2 font-semibold text-center" title="পক্ষে গোল">গো+</th>
+                      <th className="py-2.5 px-2 font-semibold text-center" title="বিপক্ষে গোল">গো-</th>
+                      <th className="py-2.5 px-2 font-semibold text-center font-bold" title="গোল ব্যবধান">ব্যব</th>
+                      <th className="py-2.5 px-3 font-bold text-center text-amber-400" title="মোট পয়েন্ট">পয়েন্ট</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-950/60 font-medium">
                 {standings.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-8 text-center text-slate-400">
+                    <td colSpan={isCricketTournament ? 8 : 10} className="py-8 text-center text-slate-400">
                       এই গ্রুপে এখনও কোনো দল যোগ করা হয়নি।
                     </td>
                   </tr>
                 ) : (
                   standings.map((row, idx) => {
-                    const isQualifying = idx < 2; // Top 2 qualify
+                    const isQualifying = idx < 2;
                     const gdSign = row.goalDifference > 0 ? '+' : '';
+                    const nrrVal = row.netRunRate ?? 0;
+                    const nrrFormatted = `${nrrVal > 0 ? '+' : ''}${nrrVal.toFixed(3)}`;
                     const teamObj = teams.find((t) => t.id === row.teamId);
 
                     return (
@@ -167,7 +181,6 @@ export const PointsTableView: React.FC = () => {
                           isQualifying ? 'bg-emerald-950/20' : ''
                         }`}
                       >
-                        {/* Rank Position */}
                         <td className="py-3 px-3 text-center">
                           <span
                             className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${
@@ -182,7 +195,6 @@ export const PointsTableView: React.FC = () => {
                           </span>
                         </td>
 
-                        {/* Team Name with Color Badge */}
                         <td className="py-3 px-3 font-semibold text-white">
                           <div className="flex items-center gap-2">
                             <span
@@ -201,53 +213,67 @@ export const PointsTableView: React.FC = () => {
                           </div>
                         </td>
 
-                        {/* Matches Played */}
                         <td className="py-3 px-2 text-center text-slate-300 tabular-nums">
                           {num(row.played)}
                         </td>
 
-                        {/* Won */}
                         <td className="py-3 px-2 text-center text-emerald-300 font-semibold tabular-nums">
                           {num(row.won)}
                         </td>
 
-                        {/* Drawn */}
-                        <td className="py-3 px-2 text-center text-amber-300 tabular-nums">
-                          {num(row.drawn)}
-                        </td>
+                        {isCricketTournament ? (
+                          <>
+                            <td className="py-3 px-2 text-center text-red-300 tabular-nums">
+                              {num(row.lost)}
+                            </td>
+                            <td className="py-3 px-2 text-center text-amber-300 tabular-nums">
+                              {num(row.noResultOrTied ?? row.drawn)}
+                            </td>
+                            <td className="py-3 px-2 text-center font-bold tabular-nums">
+                              <span
+                                className={
+                                  nrrVal > 0
+                                    ? 'text-emerald-400'
+                                    : nrrVal < 0
+                                    ? 'text-red-400'
+                                    : 'text-slate-400'
+                                }
+                              >
+                                {useBengaliNumerals ? toBengaliNumber(nrrFormatted) : nrrFormatted}
+                              </span>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-3 px-2 text-center text-amber-300 tabular-nums">
+                              {num(row.drawn)}
+                            </td>
+                            <td className="py-3 px-2 text-center text-red-300 tabular-nums">
+                              {num(row.lost)}
+                            </td>
+                            <td className="py-3 px-2 text-center text-slate-300 tabular-nums">
+                              {num(row.goalsFor)}
+                            </td>
+                            <td className="py-3 px-2 text-center text-slate-300 tabular-nums">
+                              {num(row.goalsAgainst)}
+                            </td>
+                            <td className="py-3 px-2 text-center font-bold tabular-nums">
+                              <span
+                                className={
+                                  row.goalDifference > 0
+                                    ? 'text-emerald-400'
+                                    : row.goalDifference < 0
+                                    ? 'text-red-400'
+                                    : 'text-slate-400'
+                                }
+                              >
+                                {row.goalDifference > 0 ? gdSign : ''}
+                                {num(row.goalDifference)}
+                              </span>
+                            </td>
+                          </>
+                        )}
 
-                        {/* Lost */}
-                        <td className="py-3 px-2 text-center text-red-300 tabular-nums">
-                          {num(row.lost)}
-                        </td>
-
-                        {/* Goals For */}
-                        <td className="py-3 px-2 text-center text-slate-300 tabular-nums">
-                          {num(row.goalsFor)}
-                        </td>
-
-                        {/* Goals Against */}
-                        <td className="py-3 px-2 text-center text-slate-300 tabular-nums">
-                          {num(row.goalsAgainst)}
-                        </td>
-
-                        {/* Goal Difference */}
-                        <td className="py-3 px-2 text-center font-bold tabular-nums">
-                          <span
-                            className={
-                              row.goalDifference > 0
-                                ? 'text-emerald-400'
-                                : row.goalDifference < 0
-                                ? 'text-red-400'
-                                : 'text-slate-400'
-                            }
-                          >
-                            {row.goalDifference > 0 ? gdSign : ''}
-                            {num(row.goalDifference)}
-                          </span>
-                        </td>
-
-                        {/* Points */}
                         <td className="py-3 px-3 text-center">
                           <span className="font-display font-black text-amber-400 text-sm tabular-nums">
                             {num(row.points)}
@@ -269,14 +295,18 @@ export const PointsTableView: React.FC = () => {
                 <span>
                   {isFourTeamPointsLeague
                     ? '১ম ও ২য় দল পয়েন্ট অনুযায়ী ফাইনালে খেলবে'
-                    : '১ম ও ২য় দল সেমিফাইনালে খেলবে'}
+                    : '১ম ও ২য় দল পরবর্তী রাউন্ডে উত্তীর্ণ হবে'}
                 </span>
               </span>
             </div>
 
             <div className="flex items-center gap-1 text-slate-400">
               <Info className="w-3.5 h-3.5 text-amber-400" />
-              <span>জয় = ৩ পয়েন্ট | ড্র = ১ পয়েন্ট | হার = ০</span>
+              <span>
+                {isCricketTournament
+                  ? 'জয় = ২ পয়েন্ট | টাই/পরিত্যক্ত = ১ পয়েন্ট | সমান পয়েন্টে NRR প্রযোজ্য'
+                  : 'জয় = ৩ পয়েন্ট | ড্র = ১ পয়েন্ট | হার = ০'}
+              </span>
             </div>
           </div>
         </div>
